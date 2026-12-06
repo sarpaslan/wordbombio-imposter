@@ -1,0 +1,277 @@
+import type { HostedGame, HostedInput, HostedPlayer, HostedSubmit } from "@wordbombio/sdk";
+import type { SecretDeck } from "./deck.js";
+import { accusedBy, award, clueProblem, foldLatin, ranking, type Seat } from "./rules.js";
+import { readSaved, type Saved } from "./saved.js";
+import type { Knowledge, Nope, Outcome, Phase, TableState } from "./shapes.js";
+import { emptyTable, knowledgeOf, publicState } from "./table.js";
+import { DEAL_TRIES, MS, PLAYERS_MIN, ROUNDS } from "./tuning.js";
+import { chunks, clamp, field, Gate, shuffled } from "./util.js";
+
+const TARGETS_MAX = 32;
+const WAITING: ReadonlySet<Phase> = new Set(["clue", "vote", "guess"]);
+const OUT_OF_GAME: ReadonlySet<Phase> = new Set(["lobby", "short"]);
+const BEFORE_RESULT: ReadonlySet<Phase> = new Set(["shuffle", "deal", "clue", "reveal", "vote", "verdict", "guess"]);
+
+const seatOf = (player: HostedPlayer, score = 0): Seat => ({ sid: player.sid, name: player.name, score, gain: 0, gone: false, clue: null, vote: null, typing: 0 });
+
+const failed = (e: unknown) => console.error("[imposter]", e);
+
+export class Match {
+  private t = emptyTable();
+  private advance: (() => void) | null = null;
+  private readonly used = new Set<string>();
+  private secrets: string[] = [];
+  private lastTopic: string | null = null;
+  private bag: string[] = [];
+  private lastImposter: string | null = null;
+  private timers: Array<() => void> = [];
+  private readonly gate = new Gate();
+  private saved: Saved | null;
+
+  constructor(
+    private readonly game: HostedGame<TableState, Knowledge>,
+    private readonly deck: SecretDeck,
+  ) {
+    this.saved = game.resumed && game.started ? readSaved(game.state) : null;
+    if (!this.saved) this.reset();
+    game.on("start", () => this.begin());
+    game.on("stop", () => this.reset());
+    game.on("join", () => this.publish());
+    game.on("leave", ({ player }) => this.drop(player.sid));
+    game.on("change", ({ player }) => (player.spectating ? this.drop(player.sid) : this.publish()));
+    game.on("submit", (submit) => this.submit(submit));
+    game.on("input", (input) => this.input(input));
+  }
+
+  private playing(): HostedPlayer[] {
+    return [...this.game.players.values()].filter((p) => !p.spectating);
+  }
+
+  private present(): Seat[] {
+    return this.t.seats.filter((seat) => !seat.gone);
+  }
+
+  private active(sid: string): Seat | null {
+    return this.t.seats.find((seat) => seat.sid === sid && !seat.gone) ?? null;
+  }
+
+  private after(ms: number, fn: () => unknown): void {
+    this.timers.push(this.game.after(ms, fn));
+  }
+
+  private clearTimers(): void {
+    for (const cancel of this.timers.splice(0)) cancel();
+  }
+
+  private reset(): void {
+    this.clearTimers();
+    this.advance = null;
+    this.t = emptyTable();
+    this.used.clear();
+    this.secrets = [];
+    this.lastTopic = null;
+    this.bag = [];
+    this.lastImposter = null;
+    this.gate.clear();
+    this.publish();
+  }
+
+  private begin(): void {
+    const saved = this.saved;
+    this.saved = null;
+    if (saved && !OUT_OF_GAME.has(saved.phase)) return this.resume(saved);
+    this.reset();
+    const players = this.playing();
+    if (players.length < PLAYERS_MIN) return this.enter("short", MS.SHORT, () => this.end([]));
+    this.t.seats = players.map((p) => seatOf(p));
+    this.t.rounds = clamp(players.length, ROUNDS.MIN, ROUNDS.MAX);
+    this.nextRound();
+  }
+
+  private resume(saved: Saved): void {
+    this.reset();
+    this.t.seats = this.playing().map((p) => seatOf(p, saved.scores.get(p.sid) ?? 0));
+    this.t.rounds = saved.rounds;
+    this.t.round = saved.phase === "result" ? saved.round : Math.max(0, saved.round - 1);
+    if (saved.phase === "final") this.finish();
+    else this.nextRound();
+  }
+
+  private enter(phase: Phase, ms: number, next?: () => void): void {
+    this.clearTimers();
+    this.t.phase = phase;
+    this.t.span = ms;
+    this.t.ends = ms ? this.game.now() + ms : 0;
+    this.advance = next ?? null;
+    if (next) this.after(ms, next);
+    if (WAITING.has(phase) && ms > MS.HURRY) this.after(ms - MS.HURRY, () => this.emitTo("hurry", this.waiting()));
+    this.publish();
+  }
+
+  private nextRound(): void {
+    if (this.t.round >= this.t.rounds || this.present().length < PLAYERS_MIN) return this.finish();
+    this.t.round++;
+    for (const seat of this.t.seats) Object.assign(seat, { gain: 0, clue: null, vote: null, typing: 0 });
+    Object.assign(this.t, { secret: null, imposter: null, accused: null, guess: null, outcome: null });
+    this.enter("shuffle", 0);
+    this.deal(0).catch(failed);
+  }
+
+  private async deal(tries: number): Promise<void> {
+    const signal = this.game.signal;
+    const secret = await this.deck.draw(this.game.language, this.secrets, this.lastTopic);
+    if (signal.aborted || this.t.phase !== "shuffle") return;
+    const imposter = secret ? this.nextImposter() : null;
+    if (!secret || !imposter) {
+      if (tries + 1 >= DEAL_TRIES) return this.finish();
+      return this.after(MS.RETRY, () => this.deal(tries + 1));
+    }
+    this.secrets.push(secret.word);
+    this.lastTopic = secret.topic;
+    this.lastImposter = imposter;
+    Object.assign(this.t, { secret, imposter });
+    this.enter("deal", MS.DEAL, () => this.openClues());
+  }
+
+  private nextImposter(): string | null {
+    const present = this.present().map((seat) => seat.sid);
+    this.bag = this.bag.filter((sid) => present.includes(sid));
+    if (!this.bag.length) {
+      this.bag = shuffled(present);
+      const last = this.bag.length - 1;
+      if (last > 0 && this.bag[last] === this.lastImposter) [this.bag[0], this.bag[last]] = [this.bag[last], this.bag[0]];
+    }
+    return this.bag.pop() ?? null;
+  }
+
+  private openClues(): void {
+    this.enter("clue", MS.CLUE, () => this.reveal());
+  }
+
+  private reveal(): void {
+    for (const seat of this.t.seats) if (seat.clue) this.used.add(foldLatin(seat.clue));
+    this.enter("reveal", MS.REVEAL_BASE + MS.REVEAL_EACH * this.t.seats.length, () => this.openVotes());
+  }
+
+  private openVotes(): void {
+    this.enter("vote", MS.VOTE, () => this.verdict());
+  }
+
+  private verdict(): void {
+    this.t.accused = accusedBy(this.t.seats);
+    const caught = this.t.accused !== null && this.t.accused === this.t.imposter;
+    this.enter("verdict", MS.VERDICT, () => (caught ? this.openGuess() : this.settle("escaped")));
+  }
+
+  private openGuess(): void {
+    this.enter("guess", MS.GUESS, () => this.settle("busted"));
+  }
+
+  private settle(outcome: Outcome): void {
+    if (this.t.imposter) award(this.t.seats, this.t.imposter, outcome);
+    this.t.outcome = outcome;
+    this.enter("result", MS.RESULT, () => this.nextRound());
+  }
+
+  private finish(): void {
+    this.enter("final", MS.FINAL, () => this.end(ranking(this.t.seats).map((seat) => seat.sid).filter((sid) => this.game.players.has(sid))));
+  }
+
+  private async end(ranked: string[]): Promise<void> {
+    const signal = this.game.signal;
+    try {
+      await this.game.end(ranked);
+    } catch (e) {
+      failed(e);
+      if (!signal.aborted) this.after(MS.END_RETRY, () => this.end(ranked));
+    }
+  }
+
+  private waiting(): string[] {
+    if (this.t.phase === "guess") return this.t.imposter && this.active(this.t.imposter) ? [this.t.imposter] : [];
+    const pending = (seat: Seat) => (this.t.phase === "clue" ? seat.clue === null : this.t.phase === "vote" && seat.vote === null);
+    return this.present().filter(pending).map((seat) => seat.sid);
+  }
+
+  private allIn(): void {
+    const advance = this.advance;
+    const now = this.game.now();
+    if (!WAITING.has(this.t.phase) || !advance || this.waiting().length || this.t.ends - now <= MS.ALL_IN) return;
+    this.clearTimers();
+    this.t.ends = now + MS.ALL_IN;
+    this.after(MS.ALL_IN, advance);
+    this.publish();
+  }
+
+  private drop(sid: string): void {
+    const seat = this.active(sid);
+    if (!seat || OUT_OF_GAME.has(this.t.phase)) return this.publish();
+    seat.gone = true;
+    if (this.t.phase === "vote") for (const other of this.t.seats) if (other === seat || other.vote === sid) other.vote = null;
+    if (BEFORE_RESULT.has(this.t.phase)) {
+      if (sid === this.t.imposter) return this.settle("left");
+      if (this.present().length < PLAYERS_MIN) return this.finish();
+    }
+    this.publish();
+    this.allIn();
+  }
+
+  private submit({ player, word, valid, folded }: HostedSubmit<TableState, Knowledge>): void {
+    const seat = this.active(player.sid);
+    const secret = this.t.secret;
+    if (!seat || !secret) return;
+    const real = valid || folded;
+    if (this.t.phase === "clue" && seat.clue === null) {
+      const problem = clueProblem(word, real, secret.word, seat.sid !== this.t.imposter, this.used);
+      if (problem) return this.nope(seat.sid, problem);
+      seat.clue = word;
+      this.publish();
+      return this.allIn();
+    }
+    if (this.t.phase === "guess" && seat.sid === this.t.imposter) {
+      const right = word === secret.word;
+      if (!right && !real) return this.nope(seat.sid, "word");
+      this.t.guess = word;
+      this.settle(right ? "stole" : "busted");
+    }
+  }
+
+  private input({ player, name, data }: HostedInput<TableState, Knowledge>): void {
+    const seat = this.active(player.sid);
+    if (!seat) return;
+    if (name === "vote") this.vote(seat, field(data, "sid"));
+    else if (name === "typing") this.typing(seat);
+  }
+
+  private vote(seat: Seat, target: unknown): void {
+    if (this.t.phase !== "vote" || typeof target !== "string") return;
+    const pick = this.active(target);
+    if (!pick) return;
+    if (pick === seat) return this.nope(seat.sid, "self");
+    seat.vote = pick.sid;
+    this.publish();
+    this.allIn();
+  }
+
+  private typing(seat: Seat): void {
+    const writing = (this.t.phase === "clue" && seat.clue === null) || (this.t.phase === "guess" && seat.sid === this.t.imposter);
+    if (!writing || !this.gate.pass(`typing:${seat.sid}`, MS.TYPING)) return;
+    seat.typing = Math.round(this.game.now() + MS.TYPING_SHOW);
+    this.publish();
+  }
+
+  private nope(sid: string, why: Nope): void {
+    this.game.emit("nope", { why }, { to: sid });
+  }
+
+  private emitTo(name: string, sids: readonly string[]): void {
+    for (const to of chunks(sids, TARGETS_MAX)) this.game.emit(name, undefined, { to });
+  }
+
+  private publish(): void {
+    if (!this.game.isOpen) return;
+    if (this.t.phase === "lobby") this.t.seats = this.playing().map((p) => seatOf(p));
+    this.game.state = publicState(this.t, PLAYERS_MIN);
+    for (const sid of this.game.players.keys()) this.game.view(sid, knowledgeOf(this.t, sid));
+  }
+}

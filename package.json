@@ -1,0 +1,24 @@
+{
+  "name": "wordbombio-imposter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A Word Bomb game mode of hidden roles: everyone gets the secret word except the imposter",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --import tsx server.ts",
+    "dev": "node --env-file-if-exists=.env --import tsx server.ts --watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@wordbombio/sdk": "^3.0.0",
+    "tsx": "^4.19.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.8.4",
+    "typescript": "^5.9.0"
+  }
+}
