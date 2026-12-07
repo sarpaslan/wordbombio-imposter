@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@wordbombio/sdk": "^3.0.0",
+    "@wordbombio/sdk": "^4.0.0",
     "tsx": "^4.19.2"
   },
   "devDependencies": {

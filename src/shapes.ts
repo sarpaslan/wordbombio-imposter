@@ -6,7 +6,7 @@ export type Outcome = "escaped" | "stole" | "busted" | "left";
 
 export type Nope = "word" | "secret" | "used" | "self";
 
-export type SeatState = {
+type SeatState = {
   sid: string;
   name: string;
   score: number;
@@ -34,7 +34,7 @@ export type TableState = {
   min: number;
 };
 
-export type Role = "crew" | "imposter" | "audience";
+type Role ="crew" | "imposter" | "audience";
 
 export type Knowledge = {
   role: Role | null;

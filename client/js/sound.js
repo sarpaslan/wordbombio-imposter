@@ -83,5 +83,5 @@ export const sfx = {
     hiss({ freq: 600, dur: 0.1, gain: 0.2, delay });
   },
   chime: (delay = 0) => [523, 659, 784, 1047].forEach((f, i) => tone(f, { dur: 0.35, gain: 0.06, type: "triangle", delay: delay + i * 0.08 })),
-  sour: (delay = 0) => [392, 311].forEach((f, i) => tone(f, { dur: 0.4, gain: 0.07, type: "triangle", delay: delay + i * 0.16 })),
+  sour: () => [392, 311].forEach((f, i) => tone(f, { dur: 0.4, gain: 0.07, type: "triangle", delay: i * 0.16 })),
 };

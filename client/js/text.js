@@ -157,14 +157,12 @@ export function width(text, { font = "main", scale = 1 } = {}) {
 }
 
 export function put(g, text, x, y, { color, font = "main", scale = 1, align = 0, shadow = null, squeeze = Infinity } = {}) {
-  if (!text) return 0;
+  if (!text) return;
   const made = sprite(text, font, color, squeeze);
-  const w = made.w * scale;
-  const left = Math.round(x - w * align);
+  const left = Math.round(x - made.w * scale * align);
   const top = y - made.above * scale;
   if (shadow && !made.heavy) g.drawImage(sprite(text, font, shadow, squeeze).canvas, left, top + scale, made.canvas.width * scale, made.canvas.height * scale);
   g.drawImage(made.canvas, left, top, made.canvas.width * scale, made.canvas.height * scale);
-  return w;
 }
 
 export function clip(text, max, o) {
@@ -221,4 +219,4 @@ export function balance(text, max, o) {
 
 export const fits = (text, max, o) => width(text, o) <= max;
 
-export const drawable = (text, font = "main") => plan(text, font).glyphs !== null;
+export const drawable = (text) => plan(text, "main").glyphs !== null;

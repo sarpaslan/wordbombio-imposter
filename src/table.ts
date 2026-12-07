@@ -3,7 +3,7 @@ import { PHASES, type Knowledge, type Outcome, type Phase, type TableState } fro
 
 export type Secret = { word: string; topic: string | null };
 
-export type Table = {
+type Table = {
   phase: Phase;
   ends: number;
   span: number;

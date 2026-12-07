@@ -86,14 +86,12 @@ export function eyes(g, x, y, look) {
   }
 }
 
-export function tag(g, x, y, label, { fill = C.gold, shade = C.amber, color = C.ink } = {}) {
-  const w = width(label) + 4;
-  box(g, x, y, w, 11, fill, { lip: 1, shade });
-  put(g, label, x + 2, y + 2, { color });
-  return w;
-}
-
 export const tagWidth = (label) => width(label) + 4;
+
+export function tag(g, x, y, label, { fill = C.gold, shade = C.amber } = {}) {
+  box(g, x, y, tagWidth(label), 11, fill, { lip: 1, shade });
+  put(g, label, x + 2, y + 2, { color: C.ink });
+}
 
 export function chip(label) {
   let made = chips.get(label);

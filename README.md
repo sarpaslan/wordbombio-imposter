@@ -33,12 +33,12 @@ Same as `npm start`, but it uploads `client/` again every time you save a file i
 ## How it plays
 
 1. **Shuffle and deal.** A category and a word are picked from the Words API in the room's language. Each player's card flips up: the crew see the word, the imposter sees "IMPOSTER" and the category. Tap your card to hide it again.
-2. **Clues.** Everyone types one real word. It can't be the secret word or contain it, and it can't be a clue from an earlier round. Clues stay face down until everyone's in (or time runs out), then flip over together.
+2. **Clues.** Everyone types one real word. The crew can't use the secret word or a word that contains it, and nobody can reuse a clue from an earlier round. Clues stay face down until everyone's in (or time runs out), then flip over together.
 3. **Vote.** Type a player's number or tap their card. You can switch until everyone has voted. Most votes gets accused, and a tie accuses nobody.
-4. **Verdict.** Vote chips fly onto the accused, and the imposter gets masked and stamped. If the imposter was caught, they get one guess at the word to steal the round.
+4. **Verdict.** Vote chips fly onto the players they picked, and the imposter gets masked and stamped. If the imposter was caught, they get one guess at the word to steal the round.
 5. **Scores.** Voting for the imposter is +1. If the crew wins (imposter caught and the guess misses), everyone in the crew gets +1. If the imposter escapes or steals, they get +2.
 
-A game is one round per player, 3 to 6 rounds, so most players get a turn as the imposter. If the imposter leaves mid-round the round ends, and if only one player is left the game ends.
+A game is one round per player, 3 to 6 rounds, so most players get a turn as the imposter. If the imposter leaves mid-round the round ends with no points, and if only one player is left the game ends.
 
 ## How the code is laid out
 
@@ -55,7 +55,7 @@ The server owns the whole game. The client only draws it and sends what players 
 | `src/saved.ts` | Reads scores back from the last state after a restart |
 | `src/tuning.ts` | Phase lengths and points |
 | `src/util.ts` | Small helpers |
-| `client/index.html` | A canvas and one hidden text input, then `js/main.js` as an ES module |
+| `client/index.html` | A canvas, one hidden text input and a screen reader status line, with `js/main.js` as an ES module |
 | `client/js/main.js` | Wires `wb` to the rest and redraws the canvas 30 times a second |
 | `client/js/stage.js`, `layout.js` | Picks the pixel scale and where everything goes at a given size |
 | `client/js/seats.js`, `card.js`, `prompt.js` | The table, your private card and the typing bar |
@@ -81,16 +81,16 @@ Everything is pixel art drawn in code, with no image, font or sound files. The t
 
 ### What goes over the wire
 
-State, seen by everyone: `phase`, `round`, `rounds`, `ends` and `span` (the deadline on the shared clock and the phase length, 0 when untimed), `topic`, `seats` (`{ sid, name, score, gain, done, clue, gone, typing }`, with `typing` the shared-clock time a seat's typing bubble shows until), and from the verdict on `votes`, `accused` and `imposter`, then `word`, `guess` and `outcome`.
+State, seen by everyone: `phase`, `round`, `rounds`, `ends` and `span` (the deadline on the shared clock and the phase length, 0 when untimed), `topic`, `seats` (`{ sid, name, score, gain, done, clue, gone, typing }`), `min` (the fewest players a game needs), and from the verdict on `votes`, `accused` and `imposter`, then `word`, `guess` and `outcome`.
 
-Each player's view: `{ role, word, imposter, clues, votes }`, with `role` being `crew`, `imposter` or `audience`.
+Each player's view: `{ role, word, imposter, clues, votes }`, with `role` being `crew`, `imposter`, `audience`, or null before the deal.
 
-Events: `nope { why }` tells only the sender why a clue was refused, and `hurry` goes to players still typing 10 seconds before time's up.
+Events: `nope { why }` tells only the sender why a clue, guess or vote was refused, and `hurry` goes to players who still owe a clue, vote or guess 10 seconds before time's up.
 
 Inputs: `wb.submit(word)` for clues and the guess, `vote { sid }` and `typing`.
 
 ## Troubleshooting
 
-- **The app shows as offline in the room.** The process isn't running or couldn't log in, so check the terminal. If it says `MODE_OFF`, turn on Game mode in the application's settings and leave the process running. It starts hosting on its own within about a minute.
+- **The app shows as offline in the room.** The process isn't running or couldn't log in, so check the terminal. If it says `MODE_OFF`, turn on Game mode in the application's settings and leave the process running: it starts hosting on its own. `FORBIDDEN` means the game server refused it: Game mode is off, the application is deleted or banned, or its owner's account can't run applications.
 - **Key errors.** `INVALID` means `WORDBOMB_KEY` is missing or doesn't look like a key, and `AUTH_FAILED` means the key is wrong or was reset. Copy it again from https://wordbomb.io/bots into `.env` in this folder.
 - **Nothing happens when the game starts.** Make sure the room has App mode and your application picked, and that the terminal printed `hosting room ...`. If the room says the app needs more players, that's the minimum you set in the application's settings. If it jumps straight to the final scores, the Words API didn't send a word, so check the terminal and try again in a minute.

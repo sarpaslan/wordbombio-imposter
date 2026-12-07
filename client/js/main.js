@@ -97,7 +97,6 @@ wb.on("players", schedule);
 wb.on("host", schedule);
 wb.event("nope", (d) => nope(d?.why));
 wb.event("hurry", hurry);
-wb.ready.then(schedule);
 
 onPointer(
   (p) => {

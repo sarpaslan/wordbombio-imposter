@@ -5,9 +5,8 @@ import { readSaved, type Saved } from "./saved.js";
 import type { Knowledge, Nope, Outcome, Phase, TableState } from "./shapes.js";
 import { emptyTable, knowledgeOf, publicState } from "./table.js";
 import { DEAL_TRIES, MS, PLAYERS_MIN, ROUNDS } from "./tuning.js";
-import { chunks, clamp, field, Gate, shuffled } from "./util.js";
+import { field, shuffled } from "./util.js";
 
-const TARGETS_MAX = 32;
 const WAITING: ReadonlySet<Phase> = new Set(["clue", "vote", "guess"]);
 const OUT_OF_GAME: ReadonlySet<Phase> = new Set(["lobby", "short"]);
 const BEFORE_RESULT: ReadonlySet<Phase> = new Set(["shuffle", "deal", "clue", "reveal", "vote", "verdict", "guess"]);
@@ -25,7 +24,7 @@ export class Match {
   private bag: string[] = [];
   private lastImposter: string | null = null;
   private timers: Array<() => void> = [];
-  private readonly gate = new Gate();
+  private readonly typedAt = new Map<string, number>();
   private saved: Saved | null;
 
   constructor(
@@ -72,7 +71,7 @@ export class Match {
     this.lastTopic = null;
     this.bag = [];
     this.lastImposter = null;
-    this.gate.clear();
+    this.typedAt.clear();
     this.publish();
   }
 
@@ -84,7 +83,7 @@ export class Match {
     const players = this.playing();
     if (players.length < PLAYERS_MIN) return this.enter("short", MS.SHORT, () => this.end([]));
     this.t.seats = players.map((p) => seatOf(p));
-    this.t.rounds = clamp(players.length, ROUNDS.MIN, ROUNDS.MAX);
+    this.t.rounds = Math.min(ROUNDS.MAX, Math.max(ROUNDS.MIN, players.length));
     this.nextRound();
   }
 
@@ -104,7 +103,7 @@ export class Match {
     this.t.ends = ms ? this.game.now() + ms : 0;
     this.advance = next ?? null;
     if (next) this.after(ms, next);
-    if (WAITING.has(phase) && ms > MS.HURRY) this.after(ms - MS.HURRY, () => this.emitTo("hurry", this.waiting()));
+    if (WAITING.has(phase) && ms > MS.HURRY) this.after(ms - MS.HURRY, () => this.game.emit("hurry", undefined, { to: this.waiting() }));
     this.publish();
   }
 
@@ -174,7 +173,7 @@ export class Match {
   }
 
   private finish(): void {
-    this.enter("final", MS.FINAL, () => this.end(ranking(this.t.seats).map((seat) => seat.sid).filter((sid) => this.game.players.has(sid))));
+    this.enter("final", MS.FINAL, () => this.end(ranking(this.t.seats).map((seat) => seat.sid)));
   }
 
   private async end(ranked: string[]): Promise<void> {
@@ -255,7 +254,9 @@ export class Match {
 
   private typing(seat: Seat): void {
     const writing = (this.t.phase === "clue" && seat.clue === null) || (this.t.phase === "guess" && seat.sid === this.t.imposter);
-    if (!writing || !this.gate.pass(`typing:${seat.sid}`, MS.TYPING)) return;
+    const now = Date.now();
+    if (!writing || now - (this.typedAt.get(seat.sid) ?? 0) < MS.TYPING) return;
+    this.typedAt.set(seat.sid, now);
     seat.typing = Math.round(this.game.now() + MS.TYPING_SHOW);
     this.publish();
   }
@@ -264,12 +265,7 @@ export class Match {
     this.game.emit("nope", { why }, { to: sid });
   }
 
-  private emitTo(name: string, sids: readonly string[]): void {
-    for (const to of chunks(sids, TARGETS_MAX)) this.game.emit(name, undefined, { to });
-  }
-
   private publish(): void {
-    if (!this.game.isOpen) return;
     if (this.t.phase === "lobby") this.t.seats = this.playing().map((p) => seatOf(p));
     this.game.state = publicState(this.t, PLAYERS_MIN);
     for (const sid of this.game.players.keys()) this.game.view(sid, knowledgeOf(this.t, sid));

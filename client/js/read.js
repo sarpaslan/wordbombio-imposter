@@ -66,4 +66,4 @@ export const reached = (s, phase) => !!s && at(s.phase) >= at(phase) && s.phase 
 
 export const entered = (sc, prev, phase) => !!prev?.s && sc.s?.phase === phase && prev.s.phase !== phase;
 
-export const screenPhase =(s) => !s || s.phase === "lobby" || s.phase === "short" || s.phase === "final";
+export const screenPhase = (s) => !s || s.phase === "lobby" || s.phase === "short" || s.phase === "final";
