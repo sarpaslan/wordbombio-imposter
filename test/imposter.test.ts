@@ -133,6 +133,18 @@ test("a later round deals a new word and refuses a clue from an earlier round, a
   assert.deepEqual(nopes(t).slice(1), [{ name: "nope", data: { why: "used" }, to: ["s1"] }]);
 });
 
+test("a clue has to be a word, and a word missing only its accents counts", async () => {
+  const t = table(three);
+  t.start();
+  await reach(t, "clue");
+  t.submit("s1", "zzxq", { valid: false });
+  assert.deepEqual(nopes(t), [{ name: "nope", data: { why: "word" }, to: ["s1"] }]);
+  assert.equal(t.view("s1")?.clues.s1, undefined);
+
+  t.submit("s1", "creme", { valid: false, folded: true });
+  assert.equal(t.view("s1")?.clues.s1, "CREME");
+});
+
 test("a match where the Words API sends no word ends with no results", async () => {
   const t = table(three, {}, createTestWords({ pick: () => null }));
   t.start();
