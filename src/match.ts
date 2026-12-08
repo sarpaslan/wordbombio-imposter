@@ -5,7 +5,7 @@ import { accusedBy, award, clueProblem, foldLatin, ranking, type Seat } from "./
 import { readSaved, type Saved } from "./saved.js";
 import type { Knowledge, Nope, Outcome, Phase, TableState } from "./shapes.js";
 import { emptyTable, knowledgeOf, publicState } from "./table.js";
-import { DEAL_TRIES, MS, PLAYERS_MIN } from "./tuning.js";
+import { DEAL_TRIES, MS, PLAYERS_MIN, ROUNDS } from "./tuning.js";
 import { field, shuffled } from "./util.js";
 
 export type Game = HostedGame<TableState, Knowledge, typeof options>;
@@ -88,7 +88,8 @@ export class Match {
     const players = this.playing();
     if (players.length < PLAYERS_MIN) return this.enter("short", MS.SHORT, () => this.end(() => this.game.abort()));
     this.t.seats = players.map((p) => seatOf(p));
-    this.t.rounds = this.game.options.rounds;
+    const rounds = this.game.options.rounds;
+    this.t.rounds = rounds === "auto" ? Math.min(ROUNDS.MAX, Math.max(ROUNDS.MIN, players.length)) : Number(rounds);
     this.nextRound();
   }
 

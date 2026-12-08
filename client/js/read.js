@@ -62,7 +62,7 @@ export function readView(raw) {
 
 export function readOptions(raw) {
   const { rounds, clue, vote } = isObject(raw) ? raw : {};
-  return [rounds, clue, vote].every(Number.isFinite) ? { rounds, clue, vote } : null;
+  return typeof rounds === "string" && [clue, vote].every(Number.isFinite) ? { rounds, clue, vote } : null;
 }
 
 const at = (phase) => PHASES.indexOf(phase);

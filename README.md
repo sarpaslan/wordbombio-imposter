@@ -28,7 +28,7 @@ Hosts pick these in room settings before a match. `src/options.ts` declares them
 
 | Option | Values | Default |
 |---|---|---|
-| Rounds | 1 to 10 | 5 |
+| Rounds | One per player (at least 3, at most 6), or 3, 5 or 8 | One per player |
 | Clue time (seconds) | 15 to 120, in steps of 5 | 45 |
 | Vote time (seconds) | 15 to 90, in steps of 5 | 35 |
 
@@ -57,7 +57,7 @@ Same as `npm start`, but it uploads `client/` again every time you save a file i
 4. **Verdict.** Vote chips fly onto the players they picked, and the imposter gets masked and stamped. If the imposter was caught, they get one guess at the word to steal the round.
 5. **Scores.** Voting for the imposter is +1. If the crew wins (imposter caught and the guess misses), everyone in the crew gets +1. If the imposter escapes or steals, they get +2.
 
-A game is as many rounds as the host picked, and everyone gets a turn as the imposter before anyone goes twice. If the imposter leaves mid-round the round ends with no points, and if only one player is left the game ends. Word Bomb's results screen then shows everyone's points. A match started with one player, or one where the Words API never sends the first word, ends with no results.
+A game is one round per player, 3 to 6 rounds, unless the host picks 3, 5 or 8, and nobody is the imposter twice before everyone has had a turn. If the imposter leaves mid-round the round ends with no points, and if only one player is left the game ends. Word Bomb's results screen then shows everyone's points. A match started with one player, or one where the Words API never sends the first word, ends with no results.
 
 ## How the code is laid out
 

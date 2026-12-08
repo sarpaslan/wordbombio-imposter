@@ -1,5 +1,7 @@
 export const PLAYERS_MIN = 2;
 
+export const ROUNDS = { MIN: 3, MAX: 6 };
+
 export const MS = {
   SHORT: 4000,
   DEAL: 4500,

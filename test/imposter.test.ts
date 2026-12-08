@@ -37,11 +37,12 @@ function roles(t: Table): { liar: string; crew: string[] } {
 
 const nopes = (t: Table) => t.events.filter((event) => event.name === "nope");
 
-test("a full round: deal, clues, vote, a missed guess, and the crew's points on the results screen", async () => {
-  const t = createTestGame(imposter, { options: { defs: options, values: { rounds: 1 } }, players: three });
+test("a full match: the imposter caught and busted, then two quiet rounds the imposters escape, and everyone's points on the results screen", async () => {
+  const t = createTestGame(imposter, { options: { defs: options }, players: three });
   t.start();
   await reach(t, "clue");
   const { liar, crew } = roles(t);
+  assert.equal(t.game.state.rounds, 3);
   assert.equal(t.game.state.topic, "fruits");
 
   t.submit(crew[0], "tropical");
@@ -64,8 +65,9 @@ test("a full round: deal, clues, vote, a missed guess, and the crew's points on 
   assert.equal(t.game.state.word, "MANGO");
 
   await reach(t, "final");
+  assert.equal(t.game.state.round, 3);
   await reach(t, "lobby");
-  assert.deepEqual(t.result, { ranking: [...crew, liar], scores: { [crew[0]]: 2, [crew[1]]: 2, [liar]: 0 } });
+  assert.deepEqual(t.result, { ranking: [...crew, liar], scores: { [crew[0]]: 4, [crew[1]]: 4, [liar]: 0 } });
   assert.deepEqual(t.errors, []);
 });
 
@@ -89,12 +91,16 @@ test("the imposter's card has the category and no word, and spectators learn the
   assert.deepEqual(t.view("s4"), { role: "audience", word: "MANGO", imposter: liar, clues: {}, votes: {} });
 });
 
-test("the host's options set the number of rounds and how long clues and votes last", async () => {
-  const t = createTestGame(imposter, { options: { defs: options }, players: three });
-  t.setOptions({ rounds: 2, clue: 20, vote: 15 });
+test("a match is one round per player by default, and the host's options set the rounds and how long clues and votes last", async () => {
+  const t = createTestGame(imposter, { options: { defs: options }, players: [...three, { name: "Dee" }] });
+  t.start();
+  assert.equal(t.game.state.rounds, 4);
+  t.stop();
+
+  t.setOptions({ rounds: "8", clue: 20, vote: 15 });
   t.start();
   await reach(t, "clue");
-  assert.equal(t.game.state.rounds, 2);
+  assert.equal(t.game.state.rounds, 8);
   assert.equal(t.game.state.span, 20_000);
 
   await reach(t, "vote");
@@ -103,13 +109,10 @@ test("the host's options set the number of rounds and how long clues and votes l
   await reach(t, "result");
   await reach(t, "clue");
   assert.equal(t.game.state.round, 2);
-
-  await reach(t, "final");
-  assert.equal(t.game.state.round, 2);
 });
 
 test("a clue from an earlier round is refused, and the crew can't say the word", async () => {
-  const t = createTestGame(imposter, { options: { defs: options, values: { rounds: 2 } }, players: three });
+  const t = createTestGame(imposter, { options: { defs: options }, players: three });
   t.start();
   await reach(t, "clue");
   const first = roles(t);
@@ -140,7 +143,7 @@ test("a match with too few players says so and aborts", async () => {
 });
 
 test("the imposter leaving ends the round with no points, and players who left aren't ranked", async () => {
-  const t = createTestGame(imposter, { options: { defs: options, values: { rounds: 1 } }, players: three });
+  const t = createTestGame(imposter, { options: { defs: options }, players: three });
   t.start();
   await reach(t, "clue");
   const { liar, crew } = roles(t);
@@ -148,9 +151,11 @@ test("the imposter leaving ends the round with no points, and players who left a
   t.leave(liar);
   assert.equal(t.game.state.phase, "result");
   assert.equal(t.game.state.outcome, "left");
+  assert.ok(t.game.state.seats.every((seat) => seat.gain === 0));
 
   await reach(t, "lobby");
-  assert.deepEqual(t.result, { ranking: crew, scores: { [crew[0]]: 0, [crew[1]]: 0 } });
+  assert.ok(t.result && t.result !== "aborted");
+  assert.deepEqual(t.result.ranking, crew);
 });
 
 test("a leave that drops the table below two players ends the match and ranks who stayed", async () => {
