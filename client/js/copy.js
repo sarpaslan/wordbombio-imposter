@@ -1,11 +1,4 @@
-const TOPICS = {
-  musicalgenres: "music genres",
-  periodic: "elements",
-  ethnonyms: "nationalities",
-  yoji: "yojijukugo",
-};
-
-export const topicName = (id) => (id === null ? "anything" : TOPICS[id] ?? id);
+export const topicName = (id) => (id === null ? "anything" : wb.categoryName(id));
 
 export const NOPE = {
   word: "Not in the dictionary.",
