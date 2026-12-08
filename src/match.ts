@@ -1,4 +1,4 @@
-import type { HostedGame, HostedInput, HostedPlayer, HostedSubmit } from "@wordbombio/sdk";
+import { WordBombError, type HostedGame, type HostedInput, type HostedPlayer, type HostedSubmit } from "@wordbombio/sdk";
 import type { SecretDeck } from "./deck.js";
 import { accusedBy, award, clueProblem, foldLatin, ranking, type Seat } from "./rules.js";
 import { readSaved, type Saved } from "./saved.js";
@@ -14,6 +14,8 @@ const BEFORE_RESULT: ReadonlySet<Phase> = new Set(["shuffle", "deal", "clue", "r
 const seatOf = (player: HostedPlayer, score = 0): Seat => ({ sid: player.sid, name: player.name, score, gain: 0, gone: false, clue: null, vote: null, typing: 0 });
 
 const failed = (e: unknown) => console.error("[imposter]", e);
+
+const transient = (e: unknown) => e instanceof WordBombError && (e.code === "GAME_SERVER_DOWN" || e.code === "RATE_LIMITED");
 
 export class Match {
   private t = emptyTable();
@@ -81,7 +83,7 @@ export class Match {
     if (saved && !OUT_OF_GAME.has(saved.phase)) return this.resume(saved);
     this.reset();
     const players = this.playing();
-    if (players.length < PLAYERS_MIN) return this.enter("short", MS.SHORT, () => this.end([]));
+    if (players.length < PLAYERS_MIN) return this.enter("short", MS.SHORT, () => this.end());
     this.t.seats = players.map((p) => seatOf(p));
     this.t.rounds = Math.min(ROUNDS.MAX, Math.max(ROUNDS.MIN, players.length));
     this.nextRound();
@@ -173,17 +175,19 @@ export class Match {
   }
 
   private finish(): void {
-    this.enter("final", MS.FINAL, () => this.end(ranking(this.t.seats).map((seat) => seat.sid)));
+    this.enter("final", MS.FINAL, () => this.end());
   }
 
-  private async end(ranked: string[]): Promise<void> {
+  private end(): void {
     const signal = this.game.signal;
-    try {
-      await this.game.end(ranked);
-    } catch (e) {
+    const ranked = this.t.phase === "final" ? ranking(this.t.seats) : [];
+    const ending = ranked.length
+      ? this.game.end({ ranking: ranked.map((seat) => seat.sid), scores: Object.fromEntries(ranked.map((seat) => [seat.sid, seat.score])) })
+      : this.game.abort();
+    ending.catch((e: unknown) => {
       failed(e);
-      if (!signal.aborted) this.after(MS.END_RETRY, () => this.end(ranked));
-    }
+      if (!signal.aborted && transient(e)) this.after(MS.END_RETRY, () => this.end());
+    });
   }
 
   private waiting(): string[] {
