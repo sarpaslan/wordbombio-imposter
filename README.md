@@ -39,7 +39,7 @@ npm test
 npm run typecheck
 ```
 
-`test/imposter.test.ts` plays whole matches with `@wordbombio/sdk/testing`: a clock the test moves by hand, test players, and `createTestWords` standing in for the Words API, so nothing connects to Word Bomb. It covers a full round down to the results, the imposter's card having no word, the options, a match too small to play, and players leaving.
+`test/imposter.test.ts` plays whole matches with `@wordbombio/sdk/testing`: a clock the test moves by hand, test players, and `createTestWords` standing in for the Words API, so nothing connects to Word Bomb. It covers a full round down to the results, the imposter's card having no word, the options, a match too small to play, a Words API with no words, and players leaving.
 
 ## Live reload
 
@@ -57,7 +57,7 @@ Same as `npm start`, but it uploads `client/` again every time you save a file i
 4. **Verdict.** Vote chips fly onto the players they picked, and the imposter gets masked and stamped. If the imposter was caught, they get one guess at the word to steal the round.
 5. **Scores.** Voting for the imposter is +1. If the crew wins (imposter caught and the guess misses), everyone in the crew gets +1. If the imposter escapes or steals, they get +2.
 
-A game is as many rounds as the host picked, and everyone gets a turn as the imposter before anyone goes twice. If the imposter leaves mid-round the round ends with no points, and if only one player is left the game ends. Word Bomb's results screen then shows everyone's points. A match started with one player ends with no results.
+A game is as many rounds as the host picked, and everyone gets a turn as the imposter before anyone goes twice. If the imposter leaves mid-round the round ends with no points, and if only one player is left the game ends. Word Bomb's results screen then shows everyone's points. A match started with one player, or one where the Words API never sends the first word, ends with no results.
 
 ## How the code is laid out
 
@@ -93,7 +93,7 @@ A few things worth knowing:
 - Deadlines are on the shared clock: the state carries `ends` from `game.now()`, and the client counts down to it with `wb.now()`, so nothing streams per second. When everyone has clued or voted, the deadline drops to about a second.
 - Typing bubbles ride in the state as a time on the shared clock, at most one update per player a second, so a big room doesn't flood the event budget.
 - Phase timers run on `game.after`, so they stop on their own when the match ends.
-- The match ends with `game.end({ ranking, scores })`, or `game.abort()` when nobody's left to rank. If that fails for a moment (`GAME_SERVER_DOWN` or `RATE_LIMITED`), it tries again a few seconds later.
+- The match ends with `game.end({ ranking, scores })`, or `game.abort()` when there's nobody to rank or no round was played. If that fails for a moment (`GAME_SERVER_DOWN` or `RATE_LIMITED`), it tries again a few seconds later.
 - Revealed clues go in `game.used`, which the SDK empties when a match starts, so a clue can't come back in a later round.
 - Spectators, late joiners and players who left the round watch without spoilers, so nobody can leak the answer in chat. They see what the table sees, every clue, vote and the imposter at the verdict, and the word once the round is over.
 - If the process restarts mid-game, scores and the round come back from the last state and the round is dealt again.
@@ -118,4 +118,4 @@ Options, read in the client as `wb.options`: `{ rounds, clue, vote }`.
 
 - **The app shows as offline in the room.** The process isn't running or couldn't log in, so check the terminal. If it says `MODE_OFF`, turn on Game mode in the application's settings and leave the process running: it starts hosting on its own. `FORBIDDEN` means the game server refused it: Game mode is off, the application is deleted or banned, or its owner's account can't run applications.
 - **Key errors.** `INVALID` means `WORDBOMB_KEY` is missing or doesn't look like a key, and `AUTH_FAILED` means the key is wrong or was reset. Copy it again from https://wordbomb.io/bots into `.env` in this folder.
-- **Nothing happens when the game starts.** Make sure the room has App mode and your application picked, and that the terminal printed `hosting room ...`. If the room says the app needs more players, that's the minimum you set in the application's settings. If it jumps straight to the final scores, the Words API didn't send a word, so check the terminal and try again in a minute. `QUOTA_SPENT` there means the application used up its Words API calls for the day, and they come back at 00:00 UTC.
+- **Nothing happens when the game starts.** Make sure the room has App mode and your application picked, and that the terminal printed `hosting room ...`. If the room says the app needs more players, that's the minimum you set in the application's settings. If it ends right after shuffling, or jumps to the final scores later on, the Words API didn't send a word, so check the terminal and try again in a minute. `QUOTA_SPENT` there means the application used up its Words API calls for the day, and they come back at 00:00 UTC.

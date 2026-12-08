@@ -117,6 +117,14 @@ test("a clue from an earlier round is refused, and the crew can't say the word",
   assert.deepEqual(nopes(t).slice(1), [{ name: "nope", data: { why: "used" }, to: ["s1"] }]);
 });
 
+test("a match where the Words API sends no word ends with no results", async () => {
+  const empty = new SecretDeck(createTestWords({ pick: () => null }));
+  const t = createTestGame((game: Game) => new Match(game, empty), { options: { defs: options }, players: three });
+  t.start();
+  await reach(t, "lobby");
+  assert.equal(t.result, "aborted");
+});
+
 test("a match with too few players says so and aborts", async () => {
   const t = createTestGame(imposter, { options: { defs: options }, players: [{ name: "Ann" }] });
   t.start();

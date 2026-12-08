@@ -84,7 +84,7 @@ export class Match {
     if (saved && !OUT_OF_GAME.has(saved.phase)) return this.resume(saved);
     this.reset();
     const players = this.playing();
-    if (players.length < PLAYERS_MIN) return this.enter("short", MS.SHORT, () => this.end());
+    if (players.length < PLAYERS_MIN) return this.enter("short", MS.SHORT, () => this.end(() => this.game.abort()));
     this.t.seats = players.map((p) => seatOf(p));
     this.t.rounds = this.game.options.rounds;
     this.nextRound();
@@ -125,7 +125,7 @@ export class Match {
     if (signal.aborted || this.t.phase !== "shuffle") return;
     const imposter = secret ? this.nextImposter() : null;
     if (!secret || !imposter) {
-      if (tries + 1 >= DEAL_TRIES) return this.finish();
+      if (tries + 1 >= DEAL_TRIES) return this.t.round > 1 ? this.finish() : this.end(() => this.game.abort());
       return this.after(MS.RETRY, () => this.deal(tries + 1));
     }
     this.secrets.push(secret.word);
@@ -176,18 +176,20 @@ export class Match {
   }
 
   private finish(): void {
-    this.enter("final", MS.FINAL, () => this.end());
+    this.enter("final", MS.FINAL, () => this.end(() => this.result()));
   }
 
-  private end(): void {
+  private result(): Promise<void> {
+    const ranked = ranking(this.t.seats);
+    if (!ranked.length) return this.game.abort();
+    return this.game.end({ ranking: ranked.map((seat) => seat.sid), scores: Object.fromEntries(ranked.map((seat) => [seat.sid, seat.score])) });
+  }
+
+  private end(ending: () => Promise<void>): void {
     const signal = this.game.signal;
-    const ranked = this.t.phase === "final" ? ranking(this.t.seats) : [];
-    const ending = ranked.length
-      ? this.game.end({ ranking: ranked.map((seat) => seat.sid), scores: Object.fromEntries(ranked.map((seat) => [seat.sid, seat.score])) })
-      : this.game.abort();
-    ending.catch((e: unknown) => {
+    ending().catch((e: unknown) => {
       failed(e);
-      if (!signal.aborted && transient(e)) this.after(MS.END_RETRY, () => this.end());
+      if (!signal.aborted && transient(e)) this.after(MS.END_RETRY, () => this.end(ending));
     });
   }
 
