@@ -23,7 +23,6 @@ const transient = (e: unknown) => e instanceof WordBombError && (e.code === "GAM
 export class Match {
   private t = emptyTable();
   private advance: (() => void) | null = null;
-  private readonly used = new Set<string>();
   private secrets: string[] = [];
   private lastTopic: string | null = null;
   private bag: string[] = [];
@@ -71,7 +70,6 @@ export class Match {
     this.clearTimers();
     this.advance = null;
     this.t = emptyTable();
-    this.used.clear();
     this.secrets = [];
     this.lastTopic = null;
     this.bag = [];
@@ -153,7 +151,7 @@ export class Match {
   }
 
   private reveal(): void {
-    for (const seat of this.t.seats) if (seat.clue) this.used.add(foldLatin(seat.clue));
+    for (const seat of this.t.seats) if (seat.clue) this.game.used.add(foldLatin(seat.clue));
     this.enter("reveal", MS.REVEAL_BASE + MS.REVEAL_EACH * this.t.seats.length, () => this.openVotes());
   }
 
@@ -228,7 +226,7 @@ export class Match {
     if (!seat || !secret) return;
     const real = valid || folded;
     if (this.t.phase === "clue" && seat.clue === null) {
-      const problem = clueProblem(word, real, secret.word, seat.sid !== this.t.imposter, this.used);
+      const problem = clueProblem(word, real, secret.word, seat.sid !== this.t.imposter, this.game.used);
       if (problem) return this.nope(seat.sid, problem);
       seat.clue = word;
       this.publish();
