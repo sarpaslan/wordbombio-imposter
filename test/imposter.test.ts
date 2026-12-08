@@ -69,7 +69,7 @@ test("a full round: deal, clues, vote, a missed guess, and the crew's points on 
   assert.deepEqual(t.errors, []);
 });
 
-test("the imposter's card has the category and no word, and spectators see neither until the reveal", async () => {
+test("the imposter's card has the category and no word, and spectators learn the word and the imposter only when the round is over", async () => {
   const t = createTestGame(imposter, { options: { defs: options }, players: [...three, { name: "Dee", spectating: true }] });
   t.start();
   await reach(t, "deal");
@@ -81,6 +81,12 @@ test("the imposter's card has the category and no word, and spectators see neith
   assert.equal(t.game.state.topic, "fruits");
   assert.equal(t.game.state.word, null);
   assert.equal(t.game.state.imposter, null);
+
+  await reach(t, "vote");
+  assert.deepEqual(t.view("s4"), { role: "audience", word: null, imposter: null, clues: {}, votes: {} });
+
+  await reach(t, "result");
+  assert.deepEqual(t.view("s4"), { role: "audience", word: "MANGO", imposter: liar, clues: {}, votes: {} });
 });
 
 test("the host's options set the number of rounds and how long clues and votes last", async () => {
