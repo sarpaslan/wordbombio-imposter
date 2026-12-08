@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createTestGame, createTestWords, type TestGame } from "@wordbombio/sdk/testing";
+import type { OptionValues } from "@wordbombio/sdk";
+import { createTestGame, createTestWords, type TestGame, type TestPlayer, type TestWords } from "@wordbombio/sdk/testing";
 import { SecretDeck } from "../src/deck.js";
 import { Match, type Game } from "../src/match.js";
 import { options } from "../src/options.js";
@@ -8,21 +9,22 @@ import type { Knowledge, Phase, TableState } from "../src/shapes.js";
 
 type Table = TestGame<TableState, Knowledge, typeof options>;
 
-const words = createTestWords({
-  info: () => ({ words: 1000, letters: [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"], hypo: false, categories: [{ id: "fruits", size: 120 }] }),
-  pick: ({ exclude }) => ["MANGO", "PEACH", "APPLE"].find((word) => !exclude.includes(word)) ?? null,
-});
-const deck = new SecretDeck(words);
-const imposter = (game: Game) => {
-  new Match(game, deck);
-};
-const three = [{ name: "Ann" }, { name: "Bob" }, { name: "Cy" }];
+const fruits = () =>
+  createTestWords({
+    info: () => ({ words: 1000, letters: [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"], hypo: false, categories: [{ id: "fruits", size: 120 }] }),
+    pick: ({ exclude }) => ["MANGO", "PEACH", "APPLE"].find((word) => !exclude.includes(word)) ?? null,
+  });
 
-const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+function table(players: TestPlayer[], values: Partial<OptionValues<typeof options>> = {}, words: TestWords = fruits()): Table {
+  const deck = new SecretDeck(words);
+  return createTestGame((game: Game) => new Match(game, deck), { players, options: { defs: options, values }, words });
+}
+
+const three = [{ name: "Ann" }, { name: "Bob" }, { name: "Cy" }];
 
 async function reach(t: Table, phase: Phase): Promise<void> {
   for (let waited = 0; t.game.state.phase !== phase && waited < 600_000; waited += 100) {
-    await settle();
+    await t.settle();
     t.advance(100);
   }
   assert.equal(t.game.state.phase, phase);
@@ -38,7 +40,7 @@ function roles(t: Table): { liar: string; crew: string[] } {
 const nopes = (t: Table) => t.events.filter((event) => event.name === "nope");
 
 test("a full match: the imposter caught and busted, then two quiet rounds the imposters escape, and everyone's points on the results screen", async () => {
-  const t = createTestGame(imposter, { options: { defs: options }, players: three });
+  const t = table(three);
   t.start();
   await reach(t, "clue");
   const { liar, crew } = roles(t);
@@ -72,7 +74,7 @@ test("a full match: the imposter caught and busted, then two quiet rounds the im
 });
 
 test("the imposter's card has the category and no word, and spectators learn the word and the imposter only when the round is over", async () => {
-  const t = createTestGame(imposter, { options: { defs: options }, players: [...three, { name: "Dee", spectating: true }] });
+  const t = table([...three, { name: "Dee", spectating: true }]);
   t.start();
   await reach(t, "deal");
   const { liar, crew } = roles(t);
@@ -92,7 +94,7 @@ test("the imposter's card has the category and no word, and spectators learn the
 });
 
 test("a match is one round per player by default, and the host's options set the rounds and how long clues and votes last", async () => {
-  const t = createTestGame(imposter, { options: { defs: options }, players: [...three, { name: "Dee" }] });
+  const t = table([...three, { name: "Dee" }]);
   t.start();
   assert.equal(t.game.state.rounds, 4);
   t.stop();
@@ -111,8 +113,9 @@ test("a match is one round per player by default, and the host's options set the
   assert.equal(t.game.state.round, 2);
 });
 
-test("a clue from an earlier round is refused, and the crew can't say the word", async () => {
-  const t = createTestGame(imposter, { options: { defs: options }, players: three });
+test("a later round deals a new word and refuses a clue from an earlier round, and the crew can't say the word", async () => {
+  const words = fruits();
+  const t = table(three, {}, words);
   t.start();
   await reach(t, "clue");
   const first = roles(t);
@@ -122,20 +125,23 @@ test("a clue from an earlier round is refused, and the crew can't say the word",
 
   await reach(t, "result");
   await reach(t, "clue");
+  const picks = words.calls.flatMap((call) => (call.op === "pick" ? [call.query] : []));
+  assert.deepEqual(picks.at(-1)?.exclude, ["MANGO"]);
+  assert.equal(t.view(roles(t).crew[0])?.word, "PEACH");
+
   t.submit("s1", "tropical");
   assert.deepEqual(nopes(t).slice(1), [{ name: "nope", data: { why: "used" }, to: ["s1"] }]);
 });
 
 test("a match where the Words API sends no word ends with no results", async () => {
-  const empty = new SecretDeck(createTestWords({ pick: () => null }));
-  const t = createTestGame((game: Game) => new Match(game, empty), { options: { defs: options }, players: three });
+  const t = table(three, {}, createTestWords({ pick: () => null }));
   t.start();
   await reach(t, "lobby");
   assert.equal(t.result, "aborted");
 });
 
 test("a match with too few players says so and aborts", async () => {
-  const t = createTestGame(imposter, { options: { defs: options }, players: [{ name: "Ann" }] });
+  const t = table([{ name: "Ann" }]);
   t.start();
   assert.equal(t.game.state.phase, "short");
   await reach(t, "lobby");
@@ -143,7 +149,7 @@ test("a match with too few players says so and aborts", async () => {
 });
 
 test("the imposter leaving ends the round with no points, and players who left aren't ranked", async () => {
-  const t = createTestGame(imposter, { options: { defs: options }, players: three });
+  const t = table(three);
   t.start();
   await reach(t, "clue");
   const { liar, crew } = roles(t);
@@ -159,7 +165,7 @@ test("the imposter leaving ends the round with no points, and players who left a
 });
 
 test("a leave that drops the table below two players ends the match and ranks who stayed", async () => {
-  const t = createTestGame(imposter, { options: { defs: options }, players: [{ name: "Ann" }, { name: "Bob" }] });
+  const t = table([{ name: "Ann" }, { name: "Bob" }]);
   t.start();
   await reach(t, "vote");
   const { liar, crew } = roles(t);

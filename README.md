@@ -39,7 +39,7 @@ npm test
 npm run typecheck
 ```
 
-`test/imposter.test.ts` plays whole matches with `@wordbombio/sdk/testing`: a clock the test moves by hand, test players, and `createTestWords` standing in for the Words API, so nothing connects to Word Bomb. It covers a full round down to the results, the imposter's card having no word, the options, a match too small to play, a Words API with no words, and players leaving.
+`test/imposter.test.ts` plays whole matches with `@wordbombio/sdk/testing`: a clock the test moves by hand, test players, and `createTestWords` standing in for the Words API, so nothing connects to Word Bomb. Dealing waits on the Words API, so the tests `await t.settle()` between clock steps to let each deal land. It covers a full round down to the results, the imposter's card having no word, the options, a match too small to play, a Words API with no words, and players leaving.
 
 ## Live reload
 
