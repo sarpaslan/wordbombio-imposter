@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createTestGame, createTestWords, type TestGame } from "@wordbombio/sdk/testing";
+import { SecretDeck } from "../src/deck.js";
+import { Match, type Game } from "../src/match.js";
+import { options } from "../src/options.js";
+import type { Knowledge, Phase, TableState } from "../src/shapes.js";
+
+type Table = TestGame<TableState, Knowledge, typeof options>;
+
+const words = createTestWords({
+  info: () => ({ words: 1000, letters: [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"], hypo: false, categories: [{ id: "fruits", size: 120 }] }),
+  pick: ({ exclude }) => ["MANGO", "PEACH", "APPLE"].find((word) => !exclude.includes(word)) ?? null,
+});
+const deck = new SecretDeck(words);
+const imposter = (game: Game) => {
+  new Match(game, deck);
+};
+const three = [{ name: "Ann" }, { name: "Bob" }, { name: "Cy" }];
+
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+async function reach(t: Table, phase: Phase): Promise<void> {
+  for (let waited = 0; t.game.state.phase !== phase && waited < 600_000; waited += 100) {
+    await settle();
+    t.advance(100);
+  }
+  assert.equal(t.game.state.phase, phase);
+}
+
+function roles(t: Table): { liar: string; crew: string[] } {
+  const seated = t.game.state.seats.filter((seat) => !seat.gone).map((seat) => seat.sid);
+  const liar = seated.find((sid) => t.view(sid)?.role === "imposter");
+  assert.ok(liar);
+  return { liar, crew: seated.filter((sid) => sid !== liar) };
+}
+
+const nopes = (t: Table) => t.events.filter((event) => event.name === "nope");
+
+test("a full round: deal, clues, vote, a missed guess, and the crew's points on the results screen", async () => {
+  const t = createTestGame(imposter, { options: { defs: options, values: { rounds: 1 } }, players: three });
+  t.start();
+  await reach(t, "clue");
+  const { liar, crew } = roles(t);
+  assert.equal(t.game.state.topic, "fruits");
+
+  t.submit(crew[0], "tropical");
+  t.submit(crew[1], "yellow");
+  t.submit(liar, "sweet");
+  await reach(t, "reveal");
+  const clues = Object.fromEntries(t.game.state.seats.map((seat) => [seat.sid, seat.clue]));
+  assert.deepEqual(clues, { [crew[0]]: "TROPICAL", [crew[1]]: "YELLOW", [liar]: "SWEET" });
+
+  await reach(t, "vote");
+  for (const sid of crew) t.input(sid, "vote", { sid: liar });
+  t.input(liar, "vote", { sid: crew[0] });
+  await reach(t, "guess");
+  assert.equal(t.game.state.accused, liar);
+  assert.equal(t.game.state.imposter, liar);
+
+  t.submit(liar, "apple");
+  assert.equal(t.game.state.phase, "result");
+  assert.equal(t.game.state.outcome, "busted");
+  assert.equal(t.game.state.word, "MANGO");
+
+  await reach(t, "final");
+  await reach(t, "lobby");
+  assert.deepEqual(t.result, { ranking: [...crew, liar], scores: { [crew[0]]: 2, [crew[1]]: 2, [liar]: 0 } });
+  assert.deepEqual(t.errors, []);
+});
+
+test("the imposter's card has the category and no word, and spectators see neither until the reveal", async () => {
+  const t = createTestGame(imposter, { options: { defs: options }, players: [...three, { name: "Dee", spectating: true }] });
+  t.start();
+  await reach(t, "deal");
+  const { liar, crew } = roles(t);
+
+  assert.deepEqual(t.view(liar), { role: "imposter", word: null, imposter: liar, clues: {}, votes: {} });
+  for (const sid of crew) assert.deepEqual(t.view(sid), { role: "crew", word: "MANGO", imposter: null, clues: {}, votes: {} });
+  assert.deepEqual(t.view("s4"), { role: "audience", word: null, imposter: null, clues: {}, votes: {} });
+  assert.equal(t.game.state.topic, "fruits");
+  assert.equal(t.game.state.word, null);
+  assert.equal(t.game.state.imposter, null);
+});
+
+test("the host's options set the number of rounds and how long clues and votes last", async () => {
+  const t = createTestGame(imposter, { options: { defs: options }, players: three });
+  t.setOptions({ rounds: 2, clue: 20, vote: 15 });
+  t.start();
+  await reach(t, "clue");
+  assert.equal(t.game.state.rounds, 2);
+  assert.equal(t.game.state.span, 20_000);
+
+  await reach(t, "vote");
+  assert.equal(t.game.state.span, 15_000);
+
+  await reach(t, "result");
+  await reach(t, "clue");
+  assert.equal(t.game.state.round, 2);
+
+  await reach(t, "final");
+  assert.equal(t.game.state.round, 2);
+});
+
+test("a clue from an earlier round is refused, and the crew can't say the word", async () => {
+  const t = createTestGame(imposter, { options: { defs: options, values: { rounds: 2 } }, players: three });
+  t.start();
+  await reach(t, "clue");
+  const first = roles(t);
+  t.submit(first.crew[0], "Mangoes");
+  t.submit(first.crew[0], "tropical");
+  assert.deepEqual(nopes(t), [{ name: "nope", data: { why: "secret" }, to: [first.crew[0]] }]);
+
+  await reach(t, "result");
+  await reach(t, "clue");
+  t.submit("s1", "tropical");
+  assert.deepEqual(nopes(t).slice(1), [{ name: "nope", data: { why: "used" }, to: ["s1"] }]);
+});
+
+test("a match with too few players says so and aborts", async () => {
+  const t = createTestGame(imposter, { options: { defs: options }, players: [{ name: "Ann" }] });
+  t.start();
+  assert.equal(t.game.state.phase, "short");
+  await reach(t, "lobby");
+  assert.equal(t.result, "aborted");
+});
+
+test("the imposter leaving ends the round with no points, and players who left aren't ranked", async () => {
+  const t = createTestGame(imposter, { options: { defs: options, values: { rounds: 1 } }, players: three });
+  t.start();
+  await reach(t, "clue");
+  const { liar, crew } = roles(t);
+  t.submit(crew[0], "tropical");
+  t.leave(liar);
+  assert.equal(t.game.state.phase, "result");
+  assert.equal(t.game.state.outcome, "left");
+
+  await reach(t, "lobby");
+  assert.deepEqual(t.result, { ranking: crew, scores: { [crew[0]]: 0, [crew[1]]: 0 } });
+});
+
+test("a leave that drops the table below two players ends the match and ranks who stayed", async () => {
+  const t = createTestGame(imposter, { options: { defs: options }, players: [{ name: "Ann" }, { name: "Bob" }] });
+  t.start();
+  await reach(t, "vote");
+  const { liar, crew } = roles(t);
+  t.leave(crew[0]);
+  assert.equal(t.game.state.phase, "final");
+
+  await reach(t, "lobby");
+  assert.deepEqual(t.result, { ranking: [liar], scores: { [liar]: 0 } });
+});
