@@ -18,7 +18,9 @@ const seatOf = (player: HostedPlayer, score = 0): Seat => ({ sid: player.sid, na
 
 const failed = (e: unknown) => console.error("[imposter]", e);
 
-const transient = (e: unknown) => e instanceof WordBombError && (e.code === "GAME_SERVER_DOWN" || e.code === "RATE_LIMITED");
+const PASSING: ReadonlySet<string> = new Set(["GAME_SERVER_DOWN", "RATE_LIMITED", "TIMEOUT"]);
+
+const transient = (e: unknown) => e instanceof WordBombError && PASSING.has(e.code);
 
 export class Match {
   private t = emptyTable();

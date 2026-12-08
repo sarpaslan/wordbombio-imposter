@@ -93,7 +93,7 @@ A few things worth knowing:
 - Deadlines are on the shared clock: the state carries `ends` from `game.now()`, and the client counts down to it with `wb.now()`, so nothing streams per second. When everyone has clued or voted, the deadline drops to about a second.
 - Typing bubbles ride in the state as a time on the shared clock, at most one update per player a second, so a big room doesn't flood the event budget.
 - Phase timers run on `game.after`, so they stop on their own when the match ends.
-- The match ends with `game.end({ ranking, scores })`, or `game.abort()` when there's nobody to rank or no round was played. If that fails for a moment (`GAME_SERVER_DOWN` or `RATE_LIMITED`), it tries again a few seconds later.
+- The match ends with `game.end({ ranking, scores })`, or `game.abort()` when there's nobody to rank or no round was played. If that fails for a moment (`GAME_SERVER_DOWN`, `RATE_LIMITED` or `TIMEOUT`), it tries again a few seconds later.
 - Revealed clues go in `game.used`, which the SDK empties when a match starts, so a clue can't come back in a later round.
 - Spectators, late joiners and players who left the round watch without spoilers, so nobody can leak the answer in chat. They see what the table sees, every clue, vote and the imposter at the verdict, and the word once the round is over.
 - If the process restarts mid-game, scores and the round come back from the last state and the round is dealt again. Clues from before the restart can be played again, since `game.used` only lives in memory.
