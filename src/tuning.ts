@@ -1,14 +1,10 @@
 export const PLAYERS_MIN = 2;
 
-export const ROUNDS = { MIN: 3, MAX: 6 };
-
 export const MS = {
   SHORT: 4000,
   DEAL: 4500,
-  CLUE: 45000,
   REVEAL_BASE: 2200,
   REVEAL_EACH: 400,
-  VOTE: 35000,
   VERDICT: 5500,
   GUESS: 20000,
   RESULT: 7000,

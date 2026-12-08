@@ -35,7 +35,7 @@ function screenKind(sc) {
 
 const drop = (now, from) => DROP[Math.max(0, Math.floor((now - from) / DROP_MS))] ?? 0;
 
-function lobbyPlan(W, s) {
+function lobbyPlan(W, s, o) {
   const wide = Math.min(W - 10, 290);
   const tagline = balance(LOBBY.tagline, wide, {});
   const rules = LOBBY.steps.map((text) => wrap(text, wide - 25, {}));
@@ -43,13 +43,14 @@ function lobbyPlan(W, s) {
   const per = Math.max(1, Math.floor(wide / WHO.w));
   const rows = Math.max(1, Math.ceil(s.seats.length / per));
   const wait = balance(s.seats.length >= s.min ? LOBBY.wait : LOBBY.need(s.min), wide, {});
+  const settings = o ? balance(LOBBY.settings(o), wide, {}) : [];
   const points = balance(LOBBY.points, wide, {});
-  const h = 33 + tagline.length * LINE + 5 + note + 8 + rows * WHO.h + 2 + wait.length * LINE + 4 + points.length * LINE;
-  return { wide, tagline, rules, note, per, rows, wait, points, h };
+  const h = 33 + tagline.length * LINE + 5 + note + 8 + rows * WHO.h + 2 + (wait.length + settings.length) * LINE + 4 + points.length * LINE;
+  return { wide, tagline, rules, note, per, rows, wait, settings, points, h };
 }
 
-function lobby(g, W, H, s, now) {
-  const p = lobbyPlan(W, s);
+function lobby(g, W, H, s, o, now) {
+  const p = lobbyPlan(W, s, o);
   const left = Math.floor((W - p.wide) / 2);
   const mid = W / 2;
   const across = TITLE.length * (LETTER.w + LETTER.gap) - LETTER.gap;
@@ -92,6 +93,10 @@ function lobby(g, W, H, s, now) {
   y += p.rows * WHO.h + 2;
   for (const line of p.wait) {
     put(g, line, mid, y, { color: s.seats.length >= s.min ? C.paper : C.gold, align: 0.5, shadow: C.pine });
+    y += LINE;
+  }
+  for (const line of p.settings) {
+    put(g, line, mid, y, { color: C.tan, align: 0.5, shadow: C.pine });
     y += LINE;
   }
   y += 4;
@@ -162,7 +167,7 @@ function message(g, W, H, [title, line], now) {
 
 export function screenFits(sc, W, H) {
   const now = screenKind(sc);
-  if (now === "lobby") return lobbyPlan(W, sc.s).h + 4 <= H;
+  if (now === "lobby") return lobbyPlan(W, sc.s, sc.o).h + 4 <= H;
   if (now === "final") return standings(W, H, sc.s).w >= ROW.least;
   return true;
 }
@@ -190,7 +195,7 @@ export const covered = () => !!kind;
 
 export function drawScreen(g, W, H, now) {
   if (!kind) return;
-  if (kind === "lobby") return lobby(g, W, H, scene.s, now);
+  if (kind === "lobby") return lobby(g, W, H, scene.s, scene.o, now);
   if (kind === "final") return final(g, W, H, scene.s, scene.me, now);
   message(g, W, H, kind === "short" ? SCREEN.short(scene.s.min) : SCREEN[kind], now);
 }

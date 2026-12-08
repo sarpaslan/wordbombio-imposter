@@ -6,7 +6,7 @@ import { drawFx } from "./fx.js";
 import { dockLayout, gameLayout } from "./layout.js";
 import { C } from "./palette.js";
 import { drawPrompt, focusInput, nope, onVoteNumber, overPrompt, tapPrompt, updatePrompt } from "./prompt.js";
-import { readState, readView, screenPhase } from "./read.js";
+import { readOptions, readState, readView, screenPhase } from "./read.js";
 import { covered, drawScreen, screenFits, updateScreen } from "./screens.js";
 import { drawSeats, hoverSeat, onSeatPick, tapSeat, updateSeats } from "./seats.js";
 import { unlockSound } from "./sound.js";
@@ -33,7 +33,7 @@ function scene() {
   const me = wb.me?.sid ?? "";
   const seat = s && s.phase !== "lobby" ? (s.seats.find((x) => x.sid === me && !x.gone) ?? null) : null;
   const mode = inputMode(s, k, seat);
-  return { s, k, me, seat, mode, waiting: mode !== "off" && !(mode === "vote" && k.votes[me]), online: wb.online };
+  return { s, k, o: readOptions(wb.options), me, seat, mode, waiting: mode !== "off" && !(mode === "vote" && k.votes[me]), online: wb.online };
 }
 
 function arrange(sc) {
@@ -95,6 +95,7 @@ wb.on("state", schedule);
 wb.on("view", schedule);
 wb.on("players", schedule);
 wb.on("host", schedule);
+wb.on("options", schedule);
 wb.event("nope", (d) => nope(d?.why));
 wb.event("hurry", hurry);
 

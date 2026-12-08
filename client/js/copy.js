@@ -24,6 +24,7 @@ export const LOBBY = {
   ],
   points: "Vote for the imposter +1. Crew wins +1. Imposter escapes or steals +2.",
   wait: "Waiting for the host to start.",
+  settings: ({ rounds, clue, vote }) => `${rounds} ${rounds === 1 ? "round" : "rounds"}, ${clue}s to clue, ${vote}s to vote.`,
   need: (min) => `Needs ${min} players to start.`,
 };
 

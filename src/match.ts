@@ -1,11 +1,14 @@
 import { WordBombError, type HostedGame, type HostedInput, type HostedPlayer, type HostedSubmit } from "@wordbombio/sdk";
 import type { SecretDeck } from "./deck.js";
+import type { options } from "./options.js";
 import { accusedBy, award, clueProblem, foldLatin, ranking, type Seat } from "./rules.js";
 import { readSaved, type Saved } from "./saved.js";
 import type { Knowledge, Nope, Outcome, Phase, TableState } from "./shapes.js";
 import { emptyTable, knowledgeOf, publicState } from "./table.js";
-import { DEAL_TRIES, MS, PLAYERS_MIN, ROUNDS } from "./tuning.js";
+import { DEAL_TRIES, MS, PLAYERS_MIN } from "./tuning.js";
 import { field, shuffled } from "./util.js";
+
+export type Game = HostedGame<TableState, Knowledge, typeof options>;
 
 const WAITING: ReadonlySet<Phase> = new Set(["clue", "vote", "guess"]);
 const OUT_OF_GAME: ReadonlySet<Phase> = new Set(["lobby", "short"]);
@@ -30,7 +33,7 @@ export class Match {
   private saved: Saved | null;
 
   constructor(
-    private readonly game: HostedGame<TableState, Knowledge>,
+    private readonly game: Game,
     private readonly deck: SecretDeck,
   ) {
     this.saved = game.resumed && game.started ? readSaved(game.state) : null;
@@ -85,7 +88,7 @@ export class Match {
     const players = this.playing();
     if (players.length < PLAYERS_MIN) return this.enter("short", MS.SHORT, () => this.end());
     this.t.seats = players.map((p) => seatOf(p));
-    this.t.rounds = Math.min(ROUNDS.MAX, Math.max(ROUNDS.MIN, players.length));
+    this.t.rounds = this.game.options.rounds;
     this.nextRound();
   }
 
@@ -146,7 +149,7 @@ export class Match {
   }
 
   private openClues(): void {
-    this.enter("clue", MS.CLUE, () => this.reveal());
+    this.enter("clue", this.game.options.clue * 1000, () => this.reveal());
   }
 
   private reveal(): void {
@@ -155,7 +158,7 @@ export class Match {
   }
 
   private openVotes(): void {
-    this.enter("vote", MS.VOTE, () => this.verdict());
+    this.enter("vote", this.game.options.vote * 1000, () => this.verdict());
   }
 
   private verdict(): void {
@@ -219,7 +222,7 @@ export class Match {
     this.allIn();
   }
 
-  private submit({ player, word, valid, folded }: HostedSubmit<TableState, Knowledge>): void {
+  private submit({ player, word, valid, folded }: HostedSubmit<TableState, Knowledge, typeof options>): void {
     const seat = this.active(player.sid);
     const secret = this.t.secret;
     if (!seat || !secret) return;
@@ -239,7 +242,7 @@ export class Match {
     }
   }
 
-  private input({ player, name, data }: HostedInput<TableState, Knowledge>): void {
+  private input({ player, name, data }: HostedInput<TableState, Knowledge, typeof options>): void {
     const seat = this.active(player.sid);
     if (!seat) return;
     if (name === "vote") this.vote(seat, field(data, "sid"));
