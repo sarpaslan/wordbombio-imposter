@@ -90,6 +90,8 @@ export function focusInput() {
 export function updatePrompt(sc) {
   scene = sc;
   lines = sc.s ? statusLines(sc) : ["", ""];
+  const dir = wb.direction();
+  if (input.dir !== dir) input.dir = dir;
   const said = lines.join(" ").trim();
   if (spoken.textContent !== said) spoken.textContent = said;
   if (sc.mode === mode) return;
@@ -140,15 +142,19 @@ function entry(g, e, now) {
   const typed = pending || input.value;
   const room = e.w - KEY_W - 10;
   const text = typed ? shout(typed) : "";
-  const over = Math.max(0, width(text) + 3 - room);
+  const wide = width(text);
+  const over = Math.max(0, wide + 3 - room);
+  const rtl = input.dir === "rtl";
+  const left = rtl ? x + room + 3 - wide + over : x + 5 - over;
   g.save();
   g.beginPath();
   g.rect(x + 4, e.y + 1, room, e.h - 2);
   g.clip();
-  if (text) put(g, text, x + 5 - over, e.y + 4, { color: pending ? C.sand : C.ink });
-  else put(g, PLACEHOLDER[mode] ?? "", x + 8, e.y + 4, { color: C.sand });
-  const caret = text ? width(shout(typed.slice(0, input.selectionStart ?? typed.length))) + 1 : 0;
-  if (!pending && document.activeElement === input && steps(now, 450) % 2 === 0) rect(g, x + 5 - over + caret, e.y + 3, 1, 9, C.ink);
+  if (text) put(g, text, left, e.y + 4, { color: pending ? C.sand : C.ink });
+  else put(g, PLACEHOLDER[mode] ?? "", rtl ? x + room : x + 8, e.y + 4, { color: C.sand, align: rtl ? 1 : 0 });
+  const before = text ? width(shout(typed.slice(0, input.selectionStart ?? typed.length))) + 1 : 0;
+  const caret = rtl ? left + wide - before : left + before;
+  if (!pending && document.activeElement === input && steps(now, 450) % 2 === 0) rect(g, caret, e.y + 3, 1, 9, C.ink);
   g.restore();
 }
 
