@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { OptionValues } from "@wordbombio/sdk";
+import { WordBombError, type OptionValues } from "@wordbombio/sdk";
 import { createTestGame, createTestWords, type TestGame, type TestPlayer, type TestWords } from "@wordbombio/sdk/testing";
 import { SecretDeck } from "../src/deck.js";
 import { Match, type Game } from "../src/match.js";
@@ -28,6 +28,13 @@ async function reach(t: Table, phase: Phase): Promise<void> {
     t.advance(100);
   }
   assert.equal(t.game.state.phase, phase);
+}
+
+async function wait(t: Table, ms: number): Promise<void> {
+  for (let waited = 0; waited < ms; waited += 100) {
+    await t.settle();
+    t.advance(100);
+  }
 }
 
 function roles(t: Table): { liar: string; crew: string[] } {
@@ -186,4 +193,37 @@ test("a leave that drops the table below two players ends the match and ranks wh
 
   await reach(t, "lobby");
   assert.deepEqual(t.result, { ranking: [liar], scores: { [liar]: 0 } });
+});
+
+test("ending the match is tried again after a TIMEOUT", async (ctx) => {
+  ctx.mock.method(console, "error", () => {});
+  const t = table([{ name: "Ann" }, { name: "Bob" }]);
+  const end = t.game.end.bind(t.game);
+  let calls = 0;
+  t.game.end = (result) => (++calls === 1 ? Promise.reject(new WordBombError("TIMEOUT", "no answer")) : end(result));
+  t.start();
+  await reach(t, "clue");
+  t.leave("s1");
+
+  await reach(t, "lobby");
+  assert.equal(calls, 2);
+  assert.deepEqual(t.result, { ranking: ["s2"], scores: { s2: 0 } });
+});
+
+test("ending the match isn't tried again after INVALID", async (ctx) => {
+  ctx.mock.method(console, "error", () => {});
+  const t = table([{ name: "Ann" }, { name: "Bob" }]);
+  let calls = 0;
+  t.game.end = () => {
+    calls++;
+    return Promise.reject(new WordBombError("INVALID", "refused"));
+  };
+  t.start();
+  await reach(t, "clue");
+  t.leave("s1");
+
+  await reach(t, "final");
+  await wait(t, 60_000);
+  assert.equal(calls, 1);
+  assert.equal(t.result, null);
 });
