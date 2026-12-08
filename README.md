@@ -96,7 +96,7 @@ A few things worth knowing:
 - The match ends with `game.end({ ranking, scores })`, or `game.abort()` when there's nobody to rank or no round was played. If that fails for a moment (`GAME_SERVER_DOWN` or `RATE_LIMITED`), it tries again a few seconds later.
 - Revealed clues go in `game.used`, which the SDK empties when a match starts, so a clue can't come back in a later round.
 - Spectators, late joiners and players who left the round watch without spoilers, so nobody can leak the answer in chat. They see what the table sees, every clue, vote and the imposter at the verdict, and the word once the round is over.
-- If the process restarts mid-game, scores and the round come back from the last state and the round is dealt again.
+- If the process restarts mid-game, scores and the round come back from the last state and the round is dealt again. Clues from before the restart can be played again, since `game.used` only lives in memory.
 
 ### The look
 
