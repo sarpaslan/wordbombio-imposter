@@ -15,7 +15,7 @@
     "test": "node --import tsx --test test/*.test.ts"
   },
   "dependencies": {
-    "@wordbombio/sdk": "^5.0.1",
+    "@wordbombio/sdk": "^5.1.0",
     "tsx": "^4.19.2"
   },
   "devDependencies": {
