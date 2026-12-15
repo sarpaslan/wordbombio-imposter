@@ -2,6 +2,14 @@
 
 A hidden role game for Word Bomb. Everyone gets the same secret word on a private card, except one player, the imposter, who only gets the category. Everyone types one clue, the clues flip over together, and the table votes on who's faking it.
 
+<img src="docs/clues.webp" width="480" alt="Imposter's clue round">
+
+*The clue round: your card shows the secret word and its category, and three players have locked in a clue.*
+
+<img src="docs/vote.webp" width="480" alt="Imposter's vote">
+
+*The vote: all the clues are face up, and the table picks who doesn't fit.*
+
 ## Run it
 
 You need Node 22.12 or newer.
