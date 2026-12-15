@@ -113,7 +113,18 @@ export class Match {
     this.publish();
   }
 
+  private seatLateJoiners(): void {
+    for (const player of this.playing()) {
+      const seat = this.t.seats.find((s) => s.sid === player.sid);
+      if (seat && !seat.gone) continue;
+      if (seat) seat.gone = false;
+      else this.t.seats.push(seatOf(player));
+      if (this.bag.length && !this.bag.includes(player.sid)) this.bag.splice(Math.floor(Math.random() * (this.bag.length + 1)), 0, player.sid);
+    }
+  }
+
   private nextRound(): void {
+    if (this.t.round < this.t.rounds) this.seatLateJoiners();
     if (this.t.round >= this.t.rounds || this.present().length < PLAYERS_MIN) return this.finish();
     this.t.round++;
     for (const seat of this.t.seats) Object.assign(seat, { gain: 0, clue: null, vote: null, typing: 0 });

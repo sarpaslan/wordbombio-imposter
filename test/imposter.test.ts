@@ -195,6 +195,40 @@ test("a leave that drops the table below two players ends the match and ranks wh
   assert.deepEqual(t.result, { ranking: [liar], scores: { [liar]: 0 } });
 });
 
+test("a player who joins mid-game watches the round and gets a seat when the next one is dealt", async () => {
+  const t = table(three);
+  t.start();
+  await reach(t, "clue");
+  const late = t.join({ name: "Dee" });
+  assert.equal(t.game.state.seats.length, 3);
+  assert.equal(t.view(late.sid)?.role, "audience");
+
+  await reach(t, "result");
+  await reach(t, "deal");
+  assert.equal(t.game.state.round, 2);
+  const seat = t.game.state.seats.find((s) => s.sid === late.sid);
+  assert.equal(seat?.score, 0);
+  assert.notEqual(t.view(late.sid)?.role, "audience");
+  assert.deepEqual(t.errors, []);
+});
+
+test("a player who stops spectating mid-game is seated again with their points at the next round", async () => {
+  const t = table(three);
+  t.start();
+  await reach(t, "clue");
+  const { crew } = roles(t);
+  t.change(crew[0], { spectating: true });
+  assert.equal(t.game.state.seats.find((s) => s.sid === crew[0])?.gone, true);
+  t.change(crew[0], { spectating: false });
+  assert.equal(t.view(crew[0])?.role, "audience");
+
+  await reach(t, "result");
+  await reach(t, "deal");
+  const back = t.game.state.seats.find((s) => s.sid === crew[0]);
+  assert.equal(back?.gone, false);
+  assert.notEqual(t.view(crew[0])?.role, "audience");
+});
+
 test("ending the match is tried again after a TIMEOUT", async (ctx) => {
   ctx.mock.method(console, "error", () => {});
   const t = table([{ name: "Ann" }, { name: "Bob" }]);
