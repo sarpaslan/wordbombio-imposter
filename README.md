@@ -67,7 +67,7 @@ Same as `npm start`, but it uploads `client/` again every time you save a file i
 
 A game is one round per player, 3 to 6 rounds, unless the host picks 3, 5 or 8, and nobody is the imposter twice before everyone has had a turn. If the imposter leaves mid-round the round ends with no points, and if only one player is left the game ends. Word Bomb's results screen then shows everyone's points. A match started with one player, or one where the Words API never sends the first word, ends with no results.
 
-The application's profile has a **Total points** leaderboard: every match played to its last round with 3 or more players adds the points from its results screen to each player's total.
+The application's profile has a **Total points** leaderboard: every match played to its last round adds the points from its results screen to each signed-in player's total. The match needs at least 3 different players, at least 2 of them signed in. Anyone who was dealt in counts toward that, so it still counts when some of them leave.
 
 ## How the code is laid out
 
@@ -105,7 +105,7 @@ A few things worth knowing:
 - Typing bubbles ride in the state as a time on the shared clock, at most one update per player a second, so a big room doesn't flood the event budget.
 - Phase timers run on `game.after`, so they stop on their own when the match ends.
 - The match ends with `game.end({ ranking, scores })`, or `game.abort()` when there's nobody to rank or no round was played. If that fails for a moment (`GAME_SERVER_DOWN`, `RATE_LIMITED` or `TIMEOUT`), it tries again a few seconds later.
-- The leaderboard is defined with `bot.boards.set` on every start, and each player's points are saved once per match, after `game.end` went through. Matches that were stopped or cut short, matches of 2, guests and players who left before the end add nothing.
+- The leaderboard is defined with `bot.boards.set` on every start, and each player's points are saved once per match, after `game.end` went through. Matches that were stopped or cut short add nothing, and neither do matches that never had 3 different players with 2 of them signed in. Guests and players who left before the end get no points on it. `counts` in the state remembers that a match had enough players, so it holds when players leave and when the process restarts.
 - Revealed clues go in `game.used`, which the SDK empties when a match starts, so a clue can't come back in a later round.
 - In the lobby and on the final scores, click a player to open their Word Bomb profile (`wb.profile`). During a round a click on a player is only ever a vote.
 - Players who join mid-game take a seat at 0 points when the next round is dealt, and someone who stops spectating gets their seat and points back. Until then they watch. In the last round there is no next deal, so `game.lateJoin` is off and the room shows no Join button until the match is over.
@@ -118,7 +118,7 @@ Everything is pixel art drawn in code, with no image, font or sound files. The t
 
 ### What goes over the wire
 
-State, seen by everyone: `phase`, `round`, `rounds`, `ends` and `span` (the deadline on the shared clock and the phase length, 0 when untimed), `topic`, `seats` (`{ sid, name, score, gain, done, clue, gone, typing }`), `min` (the fewest players a game needs), and from the verdict on `votes`, `accused` and `imposter`, then `word`, `guess` and `outcome`.
+State, seen by everyone: `phase`, `round`, `rounds`, `ends` and `span` (the deadline on the shared clock and the phase length, 0 when untimed), `topic`, `seats` (`{ sid, name, score, gain, done, clue, gone, typing }`), `min` (the fewest players a game needs), and from the verdict on `votes`, `accused` and `imposter`, then `word`, `guess` and `outcome`. `counts` is whether enough players took part for the leaderboard.
 
 Each player's view: `{ role, word, imposter, clues, votes }`, with `role` being `crew`, `imposter`, `audience`, or null before the deal.
 

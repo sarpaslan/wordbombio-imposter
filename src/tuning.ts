@@ -1,6 +1,6 @@
 export const PLAYERS_MIN = 2;
 
-export const BOARD_PLAYERS_MIN = 3;
+export const BOARD_MIN = { PLAYERS: 3, SIGNED_IN: 2 };
 
 export const ROUNDS = { MIN: 3, MAX: 6 };
 

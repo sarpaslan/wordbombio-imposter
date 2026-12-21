@@ -15,10 +15,11 @@ type Table = {
   accused: string | null;
   guess: string | null;
   outcome: Outcome | null;
+  counts: boolean;
 };
 
 export function emptyTable(): Table {
-  return { phase: "lobby", ends: 0, span: 0, round: 0, rounds: 0, seats: [], secret: null, imposter: null, accused: null, guess: null, outcome: null };
+  return { phase: "lobby", ends: 0, span: 0, round: 0, rounds: 0, seats: [], secret: null, imposter: null, accused: null, guess: null, outcome: null, counts: false };
 }
 
 const reached = (t: Table, phase: Phase) => PHASES.indexOf(t.phase) >= PHASES.indexOf(phase);
@@ -66,6 +67,7 @@ export function publicState(t: Table, min: number): TableState {
     word: reached(t, "result") ? (t.secret?.word ?? null) : null,
     guess: t.guess,
     outcome: t.outcome,
+    counts: t.counts,
     min,
   };
 }

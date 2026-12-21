@@ -6,7 +6,7 @@ import { readSaved, type Saved } from "./saved.js";
 import type { Knowledge, Nope, Outcome, Phase, TableState } from "./shapes.js";
 import { POINTS_BOARD, type Scores } from "./standings.js";
 import { emptyTable, knowledgeOf, publicState } from "./table.js";
-import { BOARD_PLAYERS_MIN, DEAL_TRIES, MS, PLAYERS_MIN, ROUNDS } from "./tuning.js";
+import { BOARD_MIN, DEAL_TRIES, MS, PLAYERS_MIN, ROUNDS } from "./tuning.js";
 import { field, shuffled } from "./util.js";
 
 export type Game = HostedGame<TableState, Knowledge, typeof options>;
@@ -33,6 +33,7 @@ export class Match {
   private lastImposter: string | null = null;
   private timers: Array<() => void> = [];
   private readonly typedAt = new Map<string, number>();
+  private readonly guests = new Map<string, boolean>();
   private saved: Saved | null;
 
   constructor(
@@ -80,6 +81,7 @@ export class Match {
     this.bag = [];
     this.lastImposter = null;
     this.typedAt.clear();
+    this.guests.clear();
     this.game.lateJoin = true;
     this.publish();
   }
@@ -91,7 +93,7 @@ export class Match {
     this.reset();
     const players = this.playing();
     if (players.length < PLAYERS_MIN) return this.enter("short", MS.SHORT, () => this.end(() => this.game.abort()));
-    this.t.seats = players.map((p) => seatOf(p));
+    this.t.seats = players.map((p) => this.seat(p));
     const rounds = this.game.options.rounds;
     this.t.rounds = rounds === "auto" ? Math.min(ROUNDS.MAX, Math.max(ROUNDS.MIN, players.length)) : Number(rounds);
     this.nextRound();
@@ -99,7 +101,8 @@ export class Match {
 
   private resume(saved: Saved): void {
     this.reset();
-    this.t.seats = this.playing().map((p) => seatOf(p, saved.scores.get(p.sid) ?? 0));
+    this.t.counts = saved.counts;
+    this.t.seats = this.playing().map((p) => this.seat(p, saved.scores.get(p.sid) ?? 0));
     this.t.rounds = saved.rounds;
     this.t.outcome = saved.outcome;
     this.t.round = ROUND_OVER.has(saved.phase) ? saved.round : Math.max(0, saved.round - 1);
@@ -118,12 +121,19 @@ export class Match {
     this.publish();
   }
 
+  private seat(player: HostedPlayer, score = 0): Seat {
+    this.guests.set(player.userId, player.guest);
+    const signedIn = [...this.guests.values()].filter((guest) => !guest).length;
+    if (this.guests.size >= BOARD_MIN.PLAYERS && signedIn >= BOARD_MIN.SIGNED_IN) this.t.counts = true;
+    return seatOf(player, score);
+  }
+
   private seatLateJoiners(): void {
     for (const player of this.playing()) {
       const seat = this.t.seats.find((s) => s.sid === player.sid);
       if (seat && !seat.gone) continue;
       if (seat) seat.gone = false;
-      else this.t.seats.push(seatOf(player));
+      else this.t.seats.push(this.seat(player));
       if (this.bag.length && !this.bag.includes(player.sid)) this.bag.splice(Math.floor(Math.random() * (this.bag.length + 1)), 0, player.sid);
     }
   }
@@ -210,7 +220,7 @@ export class Match {
 
   private earned(ranked: readonly Seat[]): Array<{ player: HostedPlayer; points: number }> {
     const playedOut = this.t.round >= this.t.rounds && this.t.outcome !== null;
-    if (!playedOut || this.t.seats.length < BOARD_PLAYERS_MIN) return [];
+    if (!playedOut || !this.t.counts) return [];
     return ranked.flatMap((seat) => {
       const player = this.game.players.get(seat.sid);
       return player && seat.score > 0 ? [{ player, points: seat.score }] : [];

@@ -1,7 +1,7 @@
 import { OUTCOMES, PHASES, type Outcome, type Phase } from "./shapes.js";
 import { field } from "./util.js";
 
-export type Saved = { phase: Phase; round: number; rounds: number; outcome: Outcome | null; scores: Map<string, number> };
+export type Saved = { phase: Phase; round: number; rounds: number; outcome: Outcome | null; counts: boolean; scores: Map<string, number> };
 
 const whole = (value: unknown) => (typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0);
 
@@ -16,5 +16,5 @@ export function readSaved(state: Record<string, unknown>): Saved | null {
     const sid = field(seat, "sid");
     if (typeof sid === "string") scores.set(sid, whole(field(seat, "score")));
   }
-  return { phase, round: whole(state.round), rounds, outcome: OUTCOMES.find((outcome) => outcome === state.outcome) ?? null, scores };
+  return { phase, round: whole(state.round), rounds, outcome: OUTCOMES.find((outcome) => outcome === state.outcome) ?? null, counts: state.counts === true, scores };
 }

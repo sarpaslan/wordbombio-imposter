@@ -36,6 +36,18 @@ function table(players: TestPlayer[], values: Partial<OptionValues<typeof option
   return createTestGame((game: Game) => new Match(game, deck, scores), { players, options: { defs: options, values }, words });
 }
 
+function restarted(state: TableState, players: TestPlayer[], scores: Scores): Table {
+  const deck = new SecretDeck(fruits());
+  return createTestGame(
+    (game: Game) => {
+      Object.defineProperty(game, "resumed", { value: true });
+      game.state = state;
+      return new Match(game, deck, scores);
+    },
+    { players, started: true, options: { defs: options } },
+  );
+}
+
 const three = [{ name: "Ann" }, { name: "Bob" }, { name: "Cy" }];
 
 async function reach(t: Table, phase: Phase): Promise<void> {
@@ -349,6 +361,59 @@ test("stopped, abandoned and two player matches add nothing to the leaderboard",
   assert.deepEqual(saved, []);
 });
 
+test("a match counts for the leaderboard with 3 different players, 2 of them signed in", async () => {
+  const { saved, scores } = standings();
+  const guest = true;
+  const farm = table([{ name: "Ann" }, { name: "Bob", guest }, { name: "Cy", guest }], {}, fruits(), scores);
+  farm.start();
+  await reach(farm, "lobby");
+  assert.ok(farm.result && farm.result !== "aborted");
+  assert.deepEqual(saved, []);
+
+  const honest = table([{ name: "Ann" }, { name: "Bob" }, { name: "Cy", guest }], {}, fruits(), scores);
+  honest.start();
+  await reach(honest, "lobby");
+  assert.ok(saved.some(({ user }) => user === "u1"));
+});
+
+test("the same account coming back in a new seat doesn't count as another player", async () => {
+  const { saved, scores } = standings();
+  const deck = new SecretDeck(fruits());
+  const t = createTestGame(
+    (game: Game) => {
+      const players = game.players;
+      Object.defineProperty(game, "players", { get: () => new Map([...players].map(([sid, player]) => [sid, { ...player, userId: player.name }])) });
+      return new Match(game, deck, scores);
+    },
+    { players: [{ name: "Ann" }, { name: "Bob", guest: true }, { name: "Cy", guest: true }], options: { defs: options } },
+  );
+  t.start();
+  await reach(t, "clue");
+  t.leave("s1");
+  t.join({ name: "Ann" });
+  await reach(t, "result");
+  await reach(t, "deal");
+  assert.equal(t.game.state.seats.length, 4);
+  await reach(t, "lobby");
+  assert.ok(t.result && t.result !== "aborted");
+  assert.deepEqual(saved, []);
+});
+
+test("a match that had enough players still counts after one leaves and the process restarts", async () => {
+  const before = table([{ name: "Ann" }, { name: "Bob", guest: true }, { name: "Cy" }]);
+  before.start();
+  await reach(before, "clue");
+  before.leave("s3");
+  await reach(before, "final");
+  const state = structuredClone(before.game.state);
+
+  const { saved, scores } = standings();
+  const after = restarted(state, [{ name: "Ann" }, { name: "Bob", guest: true }], scores);
+  await reach(after, "lobby");
+  assert.deepEqual(saved.find(({ user }) => user === "u1")?.points, state.seats.find((seat) => seat.sid === "s1")?.score);
+  assert.deepEqual(after.errors, []);
+});
+
 test("a restart on the final scores still adds the match to the leaderboard", async () => {
   const before = table(three);
   before.start();
@@ -356,15 +421,7 @@ test("a restart on the final scores still adds the match to the leaderboard", as
   const state = structuredClone(before.game.state);
 
   const { saved, scores } = standings();
-  const deck = new SecretDeck(fruits());
-  const after = createTestGame(
-    (game: Game) => {
-      Object.defineProperty(game, "resumed", { value: true });
-      game.state = state;
-      return new Match(game, deck, scores);
-    },
-    { players: three, started: true, options: { defs: options } },
-  );
+  const after = restarted(state, three, scores);
   await reach(after, "lobby");
   const earned = state.seats.filter((seat) => seat.score > 0).map((seat) => seat.score);
   assert.deepEqual(saved.map(({ points }) => points).sort(), earned.sort());

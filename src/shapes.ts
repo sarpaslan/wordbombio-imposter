@@ -33,6 +33,7 @@ export type TableState = {
   word: string | null;
   guess: string | null;
   outcome: Outcome | null;
+  counts: boolean;
   min: number;
 };
 
