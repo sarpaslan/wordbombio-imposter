@@ -103,7 +103,7 @@ A few things worth knowing:
 - Phase timers run on `game.after`, so they stop on their own when the match ends.
 - The match ends with `game.end({ ranking, scores })`, or `game.abort()` when there's nobody to rank or no round was played. If that fails for a moment (`GAME_SERVER_DOWN`, `RATE_LIMITED` or `TIMEOUT`), it tries again a few seconds later.
 - Revealed clues go in `game.used`, which the SDK empties when a match starts, so a clue can't come back in a later round.
-- Players who join mid-game take a seat at 0 points when the next round is dealt, and someone who stops spectating gets their seat and points back. Until then they watch.
+- Players who join mid-game take a seat at 0 points when the next round is dealt, and someone who stops spectating gets their seat and points back. Until then they watch. In the last round there is no next deal, so `game.lateJoin` is off and the room shows no Join button until the match is over.
 - Spectators, late joiners and players who left the round watch without spoilers, so nobody can leak the answer in chat. They see what the table sees, every clue, vote and the imposter at the verdict, and the word once the round is over.
 - If the process restarts mid-game, scores and the round come back from the last state and the round is dealt again. Clues from before the restart can be played again, since `game.used` only lives in memory.
 

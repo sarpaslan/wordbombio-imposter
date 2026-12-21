@@ -229,6 +229,27 @@ test("a player who stops spectating mid-game is seated again with their points a
   assert.notEqual(t.view(crew[0])?.role, "audience");
 });
 
+test("spectators can take a seat until the last round starts, and again once the match is over", async () => {
+  const t = table([...three, { name: "Dee", spectating: true }, { name: "Eve", spectating: true }]);
+  t.start();
+  await reach(t, "clue");
+  t.change("s4", { spectating: false });
+  await reach(t, "result");
+  await reach(t, "clue");
+  assert.equal(t.game.state.seats.length, 4);
+  assert.equal(t.game.lateJoin, true);
+
+  await reach(t, "result");
+  await reach(t, "clue");
+  assert.equal(t.game.state.round, t.game.state.rounds);
+  assert.throws(() => t.change("s5", { spectating: false }), { code: "INVALID" });
+
+  await reach(t, "lobby");
+  t.change("s5", { spectating: false });
+  assert.equal(t.game.state.seats.length, 5);
+  assert.deepEqual(t.errors, []);
+});
+
 test("ending the match is tried again after a TIMEOUT", async (ctx) => {
   ctx.mock.method(console, "error", () => {});
   const t = table([{ name: "Ann" }, { name: "Bob" }]);

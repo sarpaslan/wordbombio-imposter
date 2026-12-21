@@ -77,6 +77,7 @@ export class Match {
     this.bag = [];
     this.lastImposter = null;
     this.typedAt.clear();
+    this.game.lateJoin = true;
     this.publish();
   }
 
@@ -127,6 +128,7 @@ export class Match {
     if (this.t.round < this.t.rounds) this.seatLateJoiners();
     if (this.t.round >= this.t.rounds || this.present().length < PLAYERS_MIN) return this.finish();
     this.t.round++;
+    this.game.lateJoin = this.t.round < this.t.rounds;
     for (const seat of this.t.seats) Object.assign(seat, { gain: 0, clue: null, vote: null, typing: 0 });
     Object.assign(this.t, { secret: null, imposter: null, accused: null, guess: null, outcome: null });
     this.enter("shuffle", 0);
@@ -190,6 +192,7 @@ export class Match {
   }
 
   private finish(): void {
+    this.game.lateJoin = false;
     this.enter("final", MS.FINAL, () => this.end(() => this.result()));
   }
 
