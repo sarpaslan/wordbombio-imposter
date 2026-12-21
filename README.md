@@ -67,6 +67,8 @@ Same as `npm start`, but it uploads `client/` again every time you save a file i
 
 A game is one round per player, 3 to 6 rounds, unless the host picks 3, 5 or 8, and nobody is the imposter twice before everyone has had a turn. If the imposter leaves mid-round the round ends with no points, and if only one player is left the game ends. Word Bomb's results screen then shows everyone's points. A match started with one player, or one where the Words API never sends the first word, ends with no results.
 
+The application's profile has a **Total points** leaderboard: every match played to its last round with 3 or more players adds the points from its results screen to each player's total.
+
 ## How the code is laid out
 
 The server owns the whole game. The client only draws it and sends what players type and tap.
@@ -80,6 +82,7 @@ The server owns the whole game. The client only draws it and sends what players 
 | `src/rules.ts` | Clue rules, vote tally, scoring and ranking |
 | `src/deck.ts` | Picks a category and a secret word from the Words API |
 | `src/shapes.ts` | The state and view shapes the client reads |
+| `src/standings.ts` | The leaderboard on the application's profile |
 | `src/saved.ts` | Reads scores back from the last state after a restart |
 | `src/tuning.ts` | Phase lengths and points |
 | `src/util.ts` | Small helpers |
@@ -102,6 +105,7 @@ A few things worth knowing:
 - Typing bubbles ride in the state as a time on the shared clock, at most one update per player a second, so a big room doesn't flood the event budget.
 - Phase timers run on `game.after`, so they stop on their own when the match ends.
 - The match ends with `game.end({ ranking, scores })`, or `game.abort()` when there's nobody to rank or no round was played. If that fails for a moment (`GAME_SERVER_DOWN`, `RATE_LIMITED` or `TIMEOUT`), it tries again a few seconds later.
+- The leaderboard is defined with `bot.boards.set` on every start, and each player's points are saved once per match, after `game.end` went through. Matches that were stopped or cut short, matches of 2, guests and players who left before the end add nothing.
 - Revealed clues go in `game.used`, which the SDK empties when a match starts, so a clue can't come back in a later round.
 - In the lobby and on the final scores, click a player to open their Word Bomb profile (`wb.profile`). During a round a click on a player is only ever a vote.
 - Players who join mid-game take a seat at 0 points when the next round is dealt, and someone who stops spectating gets their seat and points back. Until then they watch. In the last round there is no next deal, so `game.lateJoin` is off and the room shows no Join button until the match is over.

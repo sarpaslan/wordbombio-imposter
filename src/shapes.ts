@@ -2,7 +2,9 @@ export const PHASES = ["lobby", "short", "shuffle", "deal", "clue", "reveal", "v
 
 export type Phase = (typeof PHASES)[number];
 
-export type Outcome = "escaped" | "stole" | "busted" | "left";
+export const OUTCOMES = ["escaped", "stole", "busted", "left"] as const;
+
+export type Outcome = (typeof OUTCOMES)[number];
 
 export type Nope = "word" | "secret" | "used" | "self";
 

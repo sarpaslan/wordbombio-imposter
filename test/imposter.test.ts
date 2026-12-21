@@ -6,6 +6,7 @@ import { SecretDeck } from "../src/deck.js";
 import { Match, type Game } from "../src/match.js";
 import { options } from "../src/options.js";
 import type { Knowledge, Phase, TableState } from "../src/shapes.js";
+import type { Scores } from "../src/standings.js";
 
 type Table = TestGame<TableState, Knowledge, typeof options>;
 
@@ -15,9 +16,24 @@ const fruits = () =>
     pick: ({ exclude }) => ["MANGO", "PEACH", "APPLE"].find((word) => !exclude.includes(word)) ?? null,
   });
 
-function table(players: TestPlayer[], values: Partial<OptionValues<typeof options>> = {}, words: TestWords = fruits()): Table {
+type Saved = { board: string; user: string; points: number };
+
+function standings(): { saved: Saved[]; scores: Scores } {
+  const saved: Saved[] = [];
+  return {
+    saved,
+    scores: {
+      submit: (board, player, points) => {
+        saved.push({ board, user: typeof player === "string" ? player : player.userId, points });
+        return Promise.resolve("saved");
+      },
+    },
+  };
+}
+
+function table(players: TestPlayer[], values: Partial<OptionValues<typeof options>> = {}, words: TestWords = fruits(), scores: Scores = standings().scores): Table {
   const deck = new SecretDeck(words);
-  return createTestGame((game: Game) => new Match(game, deck), { players, options: { defs: options, values }, words });
+  return createTestGame((game: Game) => new Match(game, deck, scores), { players, options: { defs: options, values }, words });
 }
 
 const three = [{ name: "Ann" }, { name: "Bob" }, { name: "Cy" }];
@@ -263,6 +279,96 @@ test("ending the match is tried again after a TIMEOUT", async (ctx) => {
   await reach(t, "lobby");
   assert.equal(calls, 2);
   assert.deepEqual(t.result, { ranking: ["s2"], scores: { s2: 0 } });
+});
+
+test("a match played to the end adds each player's points to the leaderboard once, after the results are in", async (ctx) => {
+  ctx.mock.method(console, "error", () => {});
+  const { saved, scores } = standings();
+  const t = table(three, {}, fruits(), scores);
+  const end = t.game.end.bind(t.game);
+  let calls = 0;
+  t.game.end = (result) => (++calls === 1 ? Promise.reject(new WordBombError("TIMEOUT", "no answer")) : end(result));
+  t.start();
+  await reach(t, "clue");
+  const { liar, crew } = roles(t);
+  await reach(t, "vote");
+  for (const sid of crew) t.input(sid, "vote", { sid: liar });
+  await reach(t, "final");
+  const points = new Map(t.game.state.seats.map((seat) => [t.game.players.get(seat.sid)?.userId, seat.score]));
+  await wait(t, 9_000);
+  assert.equal(calls, 1);
+  assert.deepEqual(saved, []);
+
+  await reach(t, "lobby");
+  await wait(t, 10_000);
+  assert.equal(calls, 2);
+  assert.ok(saved.length > 0);
+  assert.ok(saved.every(({ board }) => board === "points"));
+  assert.deepEqual(new Map(saved.map(({ user, points }) => [user, points])), new Map([...points].filter(([, score]) => score > 0)));
+  assert.equal(new Set(saved.map(({ user }) => user)).size, saved.length);
+});
+
+test("a player leaving on the final scores doesn't cost the others their leaderboard points", async () => {
+  const { saved, scores } = standings();
+  const t = table(three, {}, fruits(), scores);
+  t.start();
+  await reach(t, "final");
+  const stayed = t.game.state.seats.filter((seat) => seat.sid !== "s1" && seat.score > 0);
+  t.leave("s1");
+  await reach(t, "lobby");
+  assert.ok(stayed.length > 0);
+  assert.deepEqual(saved.map(({ points }) => points), stayed.map((seat) => seat.score));
+  assert.ok(saved.every(({ user }) => user !== "u1"));
+});
+
+test("stopped, abandoned and two player matches add nothing to the leaderboard", async () => {
+  const { saved, scores } = standings();
+  const stopped = table(three, {}, fruits(), scores);
+  stopped.start();
+  await reach(stopped, "final");
+  stopped.stop();
+  await wait(stopped, 20_000);
+
+  const abandoned = table(three, {}, fruits(), scores);
+  abandoned.start();
+  for (const phase of ["result", "clue", "result", "clue"] as const) await reach(abandoned, phase);
+  assert.equal(abandoned.game.state.round, abandoned.game.state.rounds);
+  assert.ok(abandoned.game.state.seats.some((seat) => seat.score > 0));
+  const { liar, crew } = roles(abandoned);
+  abandoned.leave(crew[0]);
+  abandoned.leave(crew[1]);
+  await reach(abandoned, "lobby");
+  assert.ok(abandoned.result && abandoned.result !== "aborted");
+  assert.deepEqual(abandoned.result.ranking, [liar]);
+
+  const pair = table([{ name: "Ann" }, { name: "Bob" }], {}, fruits(), scores);
+  pair.start();
+  await reach(pair, "lobby");
+  assert.ok(pair.result && pair.result !== "aborted");
+  assert.ok(Object.values(pair.result.scores ?? {}).some((score) => score > 0));
+  assert.deepEqual(saved, []);
+});
+
+test("a restart on the final scores still adds the match to the leaderboard", async () => {
+  const before = table(three);
+  before.start();
+  await reach(before, "final");
+  const state = structuredClone(before.game.state);
+
+  const { saved, scores } = standings();
+  const deck = new SecretDeck(fruits());
+  const after = createTestGame(
+    (game: Game) => {
+      Object.defineProperty(game, "resumed", { value: true });
+      game.state = state;
+      return new Match(game, deck, scores);
+    },
+    { players: three, started: true, options: { defs: options } },
+  );
+  await reach(after, "lobby");
+  const earned = state.seats.filter((seat) => seat.score > 0).map((seat) => seat.score);
+  assert.deepEqual(saved.map(({ points }) => points).sort(), earned.sort());
+  assert.deepEqual(after.errors, []);
 });
 
 test("ending the match isn't tried again after INVALID", async (ctx) => {

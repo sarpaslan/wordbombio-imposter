@@ -1,5 +1,7 @@
 export const PLAYERS_MIN = 2;
 
+export const BOARD_PLAYERS_MIN = 3;
+
 export const ROUNDS = { MIN: 3, MAX: 6 };
 
 export const MS = {

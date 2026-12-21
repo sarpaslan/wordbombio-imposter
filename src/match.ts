@@ -4,8 +4,9 @@ import type { options } from "./options.js";
 import { accusedBy, award, clueProblem, foldLatin, ranking, type Seat } from "./rules.js";
 import { readSaved, type Saved } from "./saved.js";
 import type { Knowledge, Nope, Outcome, Phase, TableState } from "./shapes.js";
+import { POINTS_BOARD, type Scores } from "./standings.js";
 import { emptyTable, knowledgeOf, publicState } from "./table.js";
-import { DEAL_TRIES, MS, PLAYERS_MIN, ROUNDS } from "./tuning.js";
+import { BOARD_PLAYERS_MIN, DEAL_TRIES, MS, PLAYERS_MIN, ROUNDS } from "./tuning.js";
 import { field, shuffled } from "./util.js";
 
 export type Game = HostedGame<TableState, Knowledge, typeof options>;
@@ -13,6 +14,7 @@ export type Game = HostedGame<TableState, Knowledge, typeof options>;
 const WAITING: ReadonlySet<Phase> = new Set(["clue", "vote", "guess"]);
 const OUT_OF_GAME: ReadonlySet<Phase> = new Set(["lobby", "short"]);
 const BEFORE_RESULT: ReadonlySet<Phase> = new Set(["shuffle", "deal", "clue", "reveal", "vote", "verdict", "guess"]);
+const ROUND_OVER: ReadonlySet<Phase> = new Set(["result", "final"]);
 
 const seatOf = (player: HostedPlayer, score = 0): Seat => ({ sid: player.sid, name: player.name, score, gain: 0, gone: false, clue: null, vote: null, typing: 0 });
 
@@ -36,6 +38,7 @@ export class Match {
   constructor(
     private readonly game: Game,
     private readonly deck: SecretDeck,
+    private readonly scores: Scores,
   ) {
     this.saved = game.resumed && game.started ? readSaved(game.state) : null;
     if (!this.saved) this.reset();
@@ -98,7 +101,8 @@ export class Match {
     this.reset();
     this.t.seats = this.playing().map((p) => seatOf(p, saved.scores.get(p.sid) ?? 0));
     this.t.rounds = saved.rounds;
-    this.t.round = saved.phase === "result" ? saved.round : Math.max(0, saved.round - 1);
+    this.t.outcome = saved.outcome;
+    this.t.round = ROUND_OVER.has(saved.phase) ? saved.round : Math.max(0, saved.round - 1);
     if (saved.phase === "final") this.finish();
     else this.nextRound();
   }
@@ -196,10 +200,21 @@ export class Match {
     this.enter("final", MS.FINAL, () => this.end(() => this.result()));
   }
 
-  private result(): Promise<void> {
+  private async result(): Promise<void> {
     const ranked = ranking(this.t.seats);
     if (!ranked.length) return this.game.abort();
-    return this.game.end({ ranking: ranked.map((seat) => seat.sid), scores: Object.fromEntries(ranked.map((seat) => [seat.sid, seat.score])) });
+    const earned = this.earned(ranked);
+    await this.game.end({ ranking: ranked.map((seat) => seat.sid), scores: Object.fromEntries(ranked.map((seat) => [seat.sid, seat.score])) });
+    for (const { player, points } of earned) void this.scores.submit(POINTS_BOARD, player, points);
+  }
+
+  private earned(ranked: readonly Seat[]): Array<{ player: HostedPlayer; points: number }> {
+    const playedOut = this.t.round >= this.t.rounds && this.t.outcome !== null;
+    if (!playedOut || this.t.seats.length < BOARD_PLAYERS_MIN) return [];
+    return ranked.flatMap((seat) => {
+      const player = this.game.players.get(seat.sid);
+      return player && seat.score > 0 ? [{ player, points: seat.score }] : [];
+    });
   }
 
   private end(ending: () => Promise<void>): void {
