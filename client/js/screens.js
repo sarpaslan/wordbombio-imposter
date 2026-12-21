@@ -1,12 +1,12 @@
 import { portrait } from "./avatars.js";
 import { LOBBY, SCREEN, YOU } from "./copy.js";
-import { box, rect, steps, tone } from "./draw.js";
+import { box, corners, rect, steps, tone } from "./draw.js";
 import { burst } from "./fx.js";
 import { C } from "./palette.js";
 import { entered } from "./read.js";
 import { sfx } from "./sound.js";
 import { eyes, frame, glance, tag } from "./sprites.js";
-import { view } from "./stage.js";
+import { inside, view } from "./stage.js";
 import { balance, clip, put, width, wrap } from "./text.js";
 
 const TITLE = "IMPOSTER";
@@ -26,11 +26,33 @@ const seen = new Map();
 let kind = "";
 let since = 0;
 let scene = null;
+let people = [];
+let hovered = "";
 
 function screenKind(sc) {
   if (!sc.s) return "connecting";
   if (!sc.online) return "offline";
   return ["lobby", "short", "final"].includes(sc.s.phase) ? sc.s.phase : "";
+}
+
+const hasProfile = (sid) => typeof wb.profile === "function" && !!wb.player(sid);
+
+function person(g, sid, x, y, w, h) {
+  if (!hasProfile(sid)) return;
+  people.push({ sid, x, y, w, h });
+  if (hovered === sid) corners(g, x, y, w, h, C.gold);
+}
+
+const personAt = (p) => people.find((r) => inside(p, r))?.sid ?? "";
+
+export function hoverScreen(p) {
+  hovered = personAt(p);
+  return !!hovered;
+}
+
+export function tapScreen(p) {
+  const sid = personAt(p);
+  if (sid) wb.profile(sid);
 }
 
 const drop = (now, from) => DROP[Math.max(0, Math.floor((now - from) / DROP_MS))] ?? 0;
@@ -89,6 +111,7 @@ function lobby(g, W, H, s, o, now) {
     const top = y + row * WHO.h + drop(now, seen.get(seat.sid) ?? 0);
     frame(g, x + (WHO.w - WHO.face - 4) / 2, top, WHO.face, portrait(seat.sid, seat.name, WHO.face));
     put(g, clip(seat.name, WHO.w - 2, {}), x + WHO.w / 2, top + WHO.face + 7, { color: C.paper, align: 0.5, shadow: C.pine });
+    person(g, seat.sid, x + 1, y + row * WHO.h - 2, WHO.w - 2, WHO.h);
   });
   y += p.rows * WHO.h + 2;
   for (const line of p.wait) {
@@ -139,6 +162,7 @@ function final(g, W, H, s, me, now) {
     g.drawImage(portrait(seat.sid, seat.name, 12), x + 17, top + 4);
     put(g, clip(seat.sid === me ? `${seat.name} ${YOU}` : seat.name, plan.w - 44 - width(points, { scale: 2 }), {}), x + 34, top + 6, { color: C.ink });
     put(g, points, x + plan.w - 5, top + 3, { color: C.ink, scale: 2, align: 1 });
+    person(g, seat.sid, x - 1, y - 1, plan.w + 2, ROW.h + 2);
   }
   put(g, SCREEN.back, W / 2, plan.foot, { color: C.tan, align: 0.5, shadow: C.ink });
 }
@@ -177,6 +201,8 @@ export function updateScreen(sc, prev) {
   const now = performance.now();
   if (next !== kind) {
     kind = next;
+    people = [];
+    hovered = "";
     since = now;
   }
   scene = sc;
@@ -195,6 +221,7 @@ export const covered = () => !!kind;
 
 export function drawScreen(g, W, H, now) {
   if (!kind) return;
+  people = [];
   if (kind === "lobby") return lobby(g, W, H, scene.s, scene.o, now);
   if (kind === "final") return final(g, W, H, scene.s, scene.me, now);
   message(g, W, H, kind === "short" ? SCREEN.short(scene.s.min) : SCREEN[kind], now);

@@ -7,7 +7,7 @@ import { dockLayout, gameLayout } from "./layout.js";
 import { C } from "./palette.js";
 import { drawPrompt, focusInput, nope, onVoteNumber, overPrompt, tapPrompt, updatePrompt } from "./prompt.js";
 import { readOptions, readState, readView, screenPhase } from "./read.js";
-import { covered, drawScreen, screenFits, updateScreen } from "./screens.js";
+import { covered, drawScreen, hoverScreen, screenFits, tapScreen, updateScreen } from "./screens.js";
 import { drawSeats, hoverSeat, onSeatPick, tapSeat, updateSeats } from "./seats.js";
 import { unlockSound } from "./sound.js";
 import { g, onPointer, resize, view } from "./stage.js";
@@ -101,14 +101,17 @@ wb.event("hurry", hurry);
 
 onPointer(
   (p) => {
-    if (L && !covered()) {
+    if (covered()) tapScreen(p);
+    else if (L) {
       const D = dockLayout(L, carded());
       if (!tapCard(p, D) && !tapPrompt(p, D)) tapSeat(p);
     }
     focusInput();
   },
   (p) => {
-    if (!L || !p || covered()) return hoverSeat(null);
+    if (covered() || !L || !p) hoverSeat(null);
+    if (covered()) return hoverScreen(p);
+    if (!L || !p) return false;
     const D = dockLayout(L, carded());
     return hoverSeat(p) || overCard(p, D) || overPrompt(p, D);
   },
