@@ -376,6 +376,24 @@ test("a match counts for the leaderboard with 3 different players, 2 of them sig
   assert.ok(saved.some(({ user }) => user === "u1"));
 });
 
+test("players from the last match don't help the next one in the room count", async () => {
+  const { saved, scores } = standings();
+  const t = table(three, {}, fruits(), scores);
+  t.start();
+  await reach(t, "lobby");
+  assert.ok(saved.length > 0);
+  saved.length = 0;
+
+  t.leave("s3");
+  t.start();
+  await reach(t, "final");
+  assert.ok(t.game.state.seats.some((seat) => seat.score > 0));
+  await reach(t, "lobby");
+  assert.ok(t.result && t.result !== "aborted");
+  assert.equal(t.result.ranking.length, 2);
+  assert.deepEqual(saved, []);
+});
+
 test("the same account coming back in a new seat doesn't count as another player", async () => {
   const { saved, scores } = standings();
   const deck = new SecretDeck(fruits());
