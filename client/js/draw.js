@@ -14,7 +14,7 @@ export function sheet(w, h) {
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, w);
   canvas.height = Math.max(1, h);
-  const g = canvas.getContext("2d");
+  const g = canvas.getContext("2d", { willReadFrequently: true });
   g.imageSmoothingEnabled = false;
   return [canvas, g];
 }

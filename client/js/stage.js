@@ -6,6 +6,7 @@ const FINE = 2;
 const canvas = document.getElementById("stage");
 export const g = canvas.getContext("2d", { alpha: false });
 export const view = { w: 0, h: 0, css: 1 };
+canvas.addEventListener("contextrestored", () => { g.imageSmoothingEnabled = false; });
 
 let wide = 0;
 let high = 0;
