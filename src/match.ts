@@ -323,7 +323,7 @@ export class Match {
   }
 
   private nope(sid: string, why: Nope): void {
-    const now = Date.now();
+    const now = this.game.now();
     if (now - (this.nopedAt.get(sid) ?? 0) < MS.NOPE) return;
     this.nopedAt.set(sid, now);
     this.game.emit("nope", { why }, { to: sid });
