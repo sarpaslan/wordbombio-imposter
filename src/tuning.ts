@@ -19,6 +19,7 @@ export const MS = {
   END_RETRY: 3000,
   TYPING: 1000,
   TYPING_SHOW: 1700,
+  NOPE: 400,
 };
 
 export const DEAL_TRIES = 3;

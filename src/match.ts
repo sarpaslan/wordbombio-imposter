@@ -31,6 +31,7 @@ export class Match {
   private lastImposter: string | null = null;
   private timers: Array<() => void> = [];
   private readonly typedAt = new Map<string, number>();
+  private readonly nopedAt = new Map<string, number>();
   private readonly guests = new Map<string, boolean>();
   private saved: Table | null;
   private readonly next: Partial<Record<Phase, () => void>> = {
@@ -322,6 +323,9 @@ export class Match {
   }
 
   private nope(sid: string, why: Nope): void {
+    const now = Date.now();
+    if (now - (this.nopedAt.get(sid) ?? 0) < MS.NOPE) return;
+    this.nopedAt.set(sid, now);
     this.game.emit("nope", { why }, { to: sid });
   }
 

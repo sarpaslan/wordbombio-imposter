@@ -178,6 +178,8 @@ test("a clue has to be a word, and a word missing only its accents counts", asyn
   t.submit("s1", "zzxq", { valid: false });
   assert.deepEqual(nopes(t), [{ name: "nope", data: { why: "word" }, to: ["s1"] }]);
   assert.equal(t.view("s1")?.clues.s1, undefined);
+  for (let i = 0; i < 20; i++) t.submit("s1", "zzxq", { valid: false });
+  assert.equal(nopes(t).length, 1);
 
   t.submit("s1", "creme", { valid: false, folded: true });
   assert.equal(t.view("s1")?.clues.s1, "CREME");
