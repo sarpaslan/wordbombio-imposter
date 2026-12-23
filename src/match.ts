@@ -2,10 +2,10 @@ import { WordBombError, type HostedGame, type HostedInput, type HostedPlayer, ty
 import type { SecretDeck } from "./deck.js";
 import type { options } from "./options.js";
 import { accusedBy, award, clueProblem, foldLatin, ranking, type Seat } from "./rules.js";
-import { readSaved, type Saved } from "./saved.js";
+import { readSaved } from "./saved.js";
 import type { Knowledge, Nope, Outcome, Phase, TableState } from "./shapes.js";
 import { POINTS_BOARD, type Scores } from "./standings.js";
-import { emptyTable, knowledgeOf, publicState } from "./table.js";
+import { emptyTable, knowledgeOf, publicState, type Table } from "./table.js";
 import { BOARD_MIN, DEAL_TRIES, MS, PLAYERS_MIN, ROUNDS } from "./tuning.js";
 import { field, shuffled } from "./util.js";
 
@@ -14,7 +14,6 @@ export type Game = HostedGame<TableState, Knowledge, typeof options>;
 const WAITING: ReadonlySet<Phase> = new Set(["clue", "vote", "guess"]);
 const OUT_OF_GAME: ReadonlySet<Phase> = new Set(["lobby", "short"]);
 const BEFORE_RESULT: ReadonlySet<Phase> = new Set(["shuffle", "deal", "clue", "reveal", "vote", "verdict", "guess"]);
-const ROUND_OVER: ReadonlySet<Phase> = new Set(["result", "final"]);
 
 const seatOf = (player: HostedPlayer, score = 0): Seat => ({ sid: player.sid, name: player.name, score, gain: 0, gone: false, clue: null, vote: null, typing: 0 });
 
@@ -26,7 +25,6 @@ const transient = (e: unknown) => e instanceof WordBombError && PASSING.has(e.co
 
 export class Match {
   private t = emptyTable();
-  private advance: (() => void) | null = null;
   private secrets: string[] = [];
   private lastTopic: string | null = null;
   private bag: string[] = [];
@@ -34,14 +32,25 @@ export class Match {
   private timers: Array<() => void> = [];
   private readonly typedAt = new Map<string, number>();
   private readonly guests = new Map<string, boolean>();
-  private saved: Saved | null;
+  private saved: Table | null;
+  private readonly next: Partial<Record<Phase, () => void>> = {
+    short: () => this.end(() => this.game.abort()),
+    deal: () => this.enter("clue", this.game.options.clue * 1000),
+    clue: () => this.reveal(),
+    reveal: () => this.enter("vote", this.game.options.vote * 1000),
+    vote: () => this.verdict(),
+    verdict: () => (this.t.accused === this.t.imposter ? this.enter("guess", MS.GUESS) : this.settle("escaped")),
+    guess: () => this.settle("busted"),
+    result: () => this.nextRound(),
+    final: () => this.end(() => this.result()),
+  };
 
   constructor(
     private readonly game: Game,
     private readonly deck: SecretDeck,
     private readonly scores: Scores,
   ) {
-    this.saved = game.resumed && game.started ? readSaved(game.state) : null;
+    this.saved = game.resumed && game.started ? readSaved(game) : null;
     if (!this.saved) this.reset();
     game.on("start", () => this.begin());
     game.on("stop", () => this.reset());
@@ -74,7 +83,6 @@ export class Match {
 
   private reset(): void {
     this.clearTimers();
-    this.advance = null;
     this.t = emptyTable();
     this.secrets = [];
     this.lastTopic = null;
@@ -92,40 +100,58 @@ export class Match {
     if (saved && !OUT_OF_GAME.has(saved.phase)) return this.resume(saved);
     this.reset();
     const players = this.playing();
-    if (players.length < PLAYERS_MIN) return this.enter("short", MS.SHORT, () => this.end(() => this.game.abort()));
+    if (players.length < PLAYERS_MIN) return this.enter("short", MS.SHORT);
     this.t.seats = players.map((p) => this.seat(p));
     const rounds = this.game.options.rounds;
     this.t.rounds = rounds === "auto" ? Math.min(ROUNDS.MAX, Math.max(ROUNDS.MIN, players.length)) : Number(rounds);
     this.nextRound();
   }
 
-  private resume(saved: Saved): void {
+  private resume(saved: Table): void {
     this.reset();
-    this.t.counts = saved.counts;
-    this.t.seats = this.playing().map((p) => this.seat(p, saved.scores.get(p.sid) ?? 0));
-    this.t.rounds = saved.rounds;
-    this.t.outcome = saved.outcome;
-    this.t.round = ROUND_OVER.has(saved.phase) ? saved.round : Math.max(0, saved.round - 1);
-    if (saved.phase === "final") this.finish();
-    else this.nextRound();
+    this.t = saved;
+    const { phase, secret, imposter } = saved;
+    const playing = this.playing();
+    if (phase !== "final" && (!secret || !imposter)) {
+      this.t.seats = playing.map((p) => this.seat(p, saved.seats.find((seat) => seat.sid === p.sid)?.score));
+      this.t.round = Math.max(0, saved.round - 1);
+      return this.nextRound();
+    }
+    for (const player of playing) if (this.active(player.sid)) this.count(player);
+    if (secret) this.secrets = [secret.word];
+    this.lastTopic = secret?.topic ?? null;
+    this.lastImposter = imposter;
+    this.game.lateJoin = phase !== "final" && saved.round < saved.rounds;
+    this.run(Math.max(saved.ends - this.game.now(), WAITING.has(phase) ? MS.HURRY : MS.ALL_IN));
+    for (const seat of this.present()) if (!playing.some((p) => p.sid === seat.sid)) this.drop(seat.sid);
+    this.allIn();
   }
 
-  private enter(phase: Phase, ms: number, next?: () => void): void {
-    this.clearTimers();
+  private enter(phase: Phase, ms: number): void {
     this.t.phase = phase;
     this.t.span = ms;
+    this.run(ms);
+  }
+
+  private run(ms: number): void {
+    const { phase } = this.t;
+    const next = this.next[phase];
+    this.clearTimers();
     this.t.ends = ms ? this.game.now() + ms : 0;
-    this.advance = next ?? null;
     if (next) this.after(ms, next);
     if (WAITING.has(phase) && ms > MS.HURRY) this.after(ms - MS.HURRY, () => this.game.emit("hurry", undefined, { to: this.waiting() }));
     this.publish();
   }
 
   private seat(player: HostedPlayer, score = 0): Seat {
+    this.count(player);
+    return seatOf(player, score);
+  }
+
+  private count(player: HostedPlayer): void {
     this.guests.set(player.userId, player.guest);
     const signedIn = [...this.guests.values()].filter((guest) => !guest).length;
     if (this.guests.size >= BOARD_MIN.PLAYERS && signedIn >= BOARD_MIN.SIGNED_IN) this.t.counts = true;
-    return seatOf(player, score);
   }
 
   private seatLateJoiners(): void {
@@ -162,7 +188,7 @@ export class Match {
     this.lastTopic = secret.topic;
     this.lastImposter = imposter;
     Object.assign(this.t, { secret, imposter });
-    this.enter("deal", MS.DEAL, () => this.openClues());
+    this.enter("deal", MS.DEAL);
   }
 
   private nextImposter(): string | null {
@@ -176,38 +202,27 @@ export class Match {
     return this.bag.pop() ?? null;
   }
 
-  private openClues(): void {
-    this.enter("clue", this.game.options.clue * 1000, () => this.reveal());
-  }
-
   private reveal(): void {
     for (const seat of this.t.seats) if (seat.clue) this.game.used.add(foldLatin(seat.clue));
-    this.enter("reveal", MS.REVEAL_BASE + MS.REVEAL_EACH * this.t.seats.length, () => this.openVotes());
-  }
-
-  private openVotes(): void {
-    this.enter("vote", this.game.options.vote * 1000, () => this.verdict());
+    this.enter("reveal", MS.REVEAL_BASE + MS.REVEAL_EACH * this.t.seats.length);
   }
 
   private verdict(): void {
     this.t.accused = accusedBy(this.t.seats);
-    const caught = this.t.accused !== null && this.t.accused === this.t.imposter;
-    this.enter("verdict", MS.VERDICT, () => (caught ? this.openGuess() : this.settle("escaped")));
-  }
-
-  private openGuess(): void {
-    this.enter("guess", MS.GUESS, () => this.settle("busted"));
+    this.enter("verdict", MS.VERDICT);
   }
 
   private settle(outcome: Outcome): void {
     if (this.t.imposter) award(this.t.seats, this.t.imposter, outcome);
     this.t.outcome = outcome;
-    this.enter("result", MS.RESULT, () => this.nextRound());
+    if (outcome === "busted") this.t.crewWins++;
+    this.game.details = [{ label: "Rounds the crew won", value: `${this.t.crewWins} of ${this.t.round}` }];
+    this.enter("result", MS.RESULT);
   }
 
   private finish(): void {
     this.game.lateJoin = false;
-    this.enter("final", MS.FINAL, () => this.end(() => this.result()));
+    this.enter("final", MS.FINAL);
   }
 
   private async result(): Promise<void> {
@@ -242,13 +257,9 @@ export class Match {
   }
 
   private allIn(): void {
-    const advance = this.advance;
     const now = this.game.now();
-    if (!WAITING.has(this.t.phase) || !advance || this.waiting().length || this.t.ends - now <= MS.ALL_IN) return;
-    this.clearTimers();
-    this.t.ends = now + MS.ALL_IN;
-    this.after(MS.ALL_IN, advance);
-    this.publish();
+    if (!WAITING.has(this.t.phase) || this.waiting().length || this.t.ends - now <= MS.ALL_IN) return;
+    this.run(MS.ALL_IN);
   }
 
   private drop(sid: string): void {

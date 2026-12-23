@@ -36,12 +36,13 @@ function table(players: TestPlayer[], values: Partial<OptionValues<typeof option
   return createTestGame((game: Game) => new Match(game, deck, scores), { players, options: { defs: options, values }, words });
 }
 
-function restarted(state: TableState, players: TestPlayer[], scores: Scores): Table {
+function restarted(state: TableState, players: TestPlayer[], scores: Scores, views: Record<string, Knowledge> = {}): Table {
   const deck = new SecretDeck(fruits());
   return createTestGame(
     (game: Game) => {
       Object.defineProperty(game, "resumed", { value: true });
       game.state = state;
+      for (const [sid, view] of Object.entries(views)) game.view(sid, view);
       return new Match(game, deck, scores);
     },
     { players, started: true, options: { defs: options } },
@@ -100,9 +101,11 @@ test("a full match: the imposter caught and busted, then two quiet rounds the im
   assert.equal(t.game.state.phase, "result");
   assert.equal(t.game.state.outcome, "busted");
   assert.equal(t.game.state.word, "MANGO");
+  assert.deepEqual(t.game.details, [{ label: "Rounds the crew won", value: "1 of 1" }]);
 
   await reach(t, "final");
   assert.equal(t.game.state.round, 3);
+  assert.deepEqual(t.game.details, [{ label: "Rounds the crew won", value: "1 of 3" }]);
   await reach(t, "lobby");
   assert.deepEqual(t.result, { ranking: [...crew, liar], scores: { [crew[0]]: 4, [crew[1]]: 4, [liar]: 0 } });
   assert.deepEqual(t.errors, []);
@@ -429,6 +432,30 @@ test("a match that had enough players still counts after one leaves and the proc
   const after = restarted(state, [{ name: "Ann" }, { name: "Bob", guest: true }], scores);
   await reach(after, "lobby");
   assert.deepEqual(saved.find(({ user }) => user === "u1")?.points, state.seats.find((seat) => seat.sid === "s1")?.score);
+  assert.deepEqual(after.errors, []);
+});
+
+test("a restart mid-round carries the round on with the same word, imposter and clues", async () => {
+  const before = table(three);
+  before.start();
+  await reach(before, "clue");
+  const { liar, crew } = roles(before);
+  before.submit(crew[0], "tropical");
+  const ends = before.game.state.ends;
+  const views = Object.fromEntries(["s1", "s2", "s3"].map((sid) => [sid, structuredClone(before.view(sid)!)]));
+
+  const after = restarted(structuredClone(before.game.state), three, standings().scores, views);
+  assert.equal(after.game.state.phase, "clue");
+  assert.equal(after.game.state.round, 1);
+  assert.ok(after.game.state.ends >= ends - 100 && after.game.state.ends > after.now());
+  for (const sid of [liar, ...crew]) assert.deepEqual(after.view(sid), views[sid]);
+
+  after.submit(crew[1], "yellow");
+  after.submit(liar, "sweet");
+  await reach(after, "vote");
+  assert.equal(after.game.state.seats.find((seat) => seat.sid === crew[0])?.clue, "TROPICAL");
+  for (const sid of crew) after.input(sid, "vote", { sid: liar });
+  await reach(after, "guess");
   assert.deepEqual(after.errors, []);
 });
 

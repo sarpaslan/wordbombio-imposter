@@ -34,6 +34,7 @@ export type TableState = {
   guess: string | null;
   outcome: Outcome | null;
   counts: boolean;
+  crewWins: number;
   min: number;
 };
 

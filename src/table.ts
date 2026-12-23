@@ -3,7 +3,7 @@ import { PHASES, type Knowledge, type Outcome, type Phase, type TableState } fro
 
 export type Secret = { word: string; topic: string | null };
 
-type Table = {
+export type Table = {
   phase: Phase;
   ends: number;
   span: number;
@@ -16,10 +16,11 @@ type Table = {
   guess: string | null;
   outcome: Outcome | null;
   counts: boolean;
+  crewWins: number;
 };
 
 export function emptyTable(): Table {
-  return { phase: "lobby", ends: 0, span: 0, round: 0, rounds: 0, seats: [], secret: null, imposter: null, accused: null, guess: null, outcome: null, counts: false };
+  return { phase: "lobby", ends: 0, span: 0, round: 0, rounds: 0, seats: [], secret: null, imposter: null, accused: null, guess: null, outcome: null, counts: false, crewWins: 0 };
 }
 
 const reached = (t: Table, phase: Phase) => PHASES.indexOf(t.phase) >= PHASES.indexOf(phase);
@@ -68,6 +69,7 @@ export function publicState(t: Table, min: number): TableState {
     guess: t.guess,
     outcome: t.outcome,
     counts: t.counts,
+    crewWins: t.crewWins,
     min,
   };
 }

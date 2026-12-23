@@ -83,7 +83,7 @@ The server owns the whole game. The client only draws it and sends what players 
 | `src/deck.ts` | Picks a category and a secret word from the Words API |
 | `src/shapes.ts` | The state and view shapes the client reads |
 | `src/standings.ts` | The leaderboard on the application's profile |
-| `src/saved.ts` | Reads scores back from the last state after a restart |
+| `src/saved.ts` | Rebuilds the table from the last state and views after a restart |
 | `src/tuning.ts` | Phase lengths and points |
 | `src/util.ts` | Small helpers |
 | `client/index.html` | A canvas, one hidden text input and a screen reader status line, with `js/main.js` as an ES module |
@@ -110,7 +110,8 @@ A few things worth knowing:
 - In the lobby and on the final scores, click a player to open their Word Bomb profile (`wb.profile`). During a round a click on a player is only ever a vote.
 - Players who join mid-game take a seat at 0 points when the next round is dealt, and someone who stops spectating gets their seat and points back. Until then they watch. In the last round there is no next deal, so `game.lateJoin` is off and the room shows no Join button until the match is over.
 - Spectators, late joiners and players who left the round watch without spoilers, so nobody can leak the answer in chat. They see what the table sees, every clue, vote and the imposter at the verdict, and the word once the round is over.
-- If the process restarts mid-game, scores and the round come back from the last state and the round is dealt again. Clues from before the restart can be played again, since `game.used` only lives in memory.
+- If the process restarts mid-game, the round carries on where it was: `src/saved.ts` puts the table back together from the last state and the players' own views, and players get at least 10 seconds to finish a clue, vote or guess. A round that was still being dealt, or whose imposter is gone, is dealt again. Clues from earlier rounds can be played again after a restart, since `game.used` only lives in memory.
+- `game.details` puts how many rounds the crew won on the match's history page.
 
 ### The look
 
@@ -118,7 +119,7 @@ Everything is pixel art drawn in code, with no image, font or sound files. The t
 
 ### What goes over the wire
 
-State, seen by everyone: `phase`, `round`, `rounds`, `ends` and `span` (the deadline on the shared clock and the phase length, 0 when untimed), `topic`, `seats` (`{ sid, name, score, gain, done, clue, gone, typing }`), `min` (the fewest players a game needs), and from the verdict on `votes`, `accused` and `imposter`, then `word`, `guess` and `outcome`. `counts` is whether enough players took part for the leaderboard.
+State, seen by everyone: `phase`, `round`, `rounds`, `ends` and `span` (the deadline on the shared clock and the phase length, 0 when untimed), `topic`, `seats` (`{ sid, name, score, gain, done, clue, gone, typing }`), `min` (the fewest players a game needs), and from the verdict on `votes`, `accused` and `imposter`, then `word`, `guess` and `outcome`. `counts` is whether enough players took part for the leaderboard, and `crewWins` how many rounds the crew won.
 
 Each player's view: `{ role, word, imposter, clues, votes }`, with `role` being `crew`, `imposter`, `audience`, or null before the deal.
 
