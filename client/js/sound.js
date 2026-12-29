@@ -9,13 +9,11 @@ wb.on("volume", (volume) => {
 });
 
 export function unlockSound() {
-  if (!ctx && window.AudioContext) {
-    ctx = new AudioContext();
-    out = ctx.createGain();
-    out.gain.value = level;
-    out.connect(ctx.destination);
-  }
-  if (ctx && ctx.state === "suspended") ctx.resume();
+  if (ctx || !window.AudioContext) return;
+  ctx = new AudioContext();
+  out = ctx.createGain();
+  out.gain.value = level;
+  out.connect(ctx.destination);
 }
 
 function envelope(at, dur, peak) {
