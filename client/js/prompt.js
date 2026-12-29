@@ -62,7 +62,7 @@ function send() {
 }
 
 input.addEventListener("keydown", (e) => {
-  if (e.key !== "Enter") return;
+  if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
   e.preventDefault();
   send();
 });
