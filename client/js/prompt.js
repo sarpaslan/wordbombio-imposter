@@ -116,14 +116,15 @@ export function tapPrompt(p, D) {
   return true;
 }
 
-function place(e) {
-  const next = `${e.x},${e.y},${e.w},${e.h},${view.css},${view.top}`;
+function place(e, zoom) {
+  const css = view.css * zoom;
+  const next = `${e.x},${e.y},${e.w},${e.h},${css},${view.top}`;
   if (next === placed) return;
   placed = next;
-  input.style.left = `${e.x * view.css}px`;
-  input.style.top = `${view.top + e.y * view.css}px`;
-  input.style.width = `${(e.w - KEY_W - 3) * view.css}px`;
-  input.style.height = `${e.h * view.css}px`;
+  input.style.left = `${e.x * css}px`;
+  input.style.top = `${view.top + e.y * css}px`;
+  input.style.width = `${(e.w - KEY_W - 3) * css}px`;
+  input.style.height = `${e.h * css}px`;
 }
 
 function shout(text) {
@@ -158,7 +159,7 @@ function entry(g, e, now) {
   g.restore();
 }
 
-export function drawPrompt(g, D, now) {
+export function drawPrompt(g, D, zoom, now) {
   const say = D.say;
   const most = Math.max(2, Math.floor((say.h + 2) / LINE));
   const head = wrap(lines[0], say.w, {}, Math.min(2, most - 1));
@@ -176,5 +177,5 @@ export function drawPrompt(g, D, now) {
   }
   if (!open()) return;
   entry(g, D.entry, now);
-  place(D.entry);
+  place(D.entry, zoom);
 }

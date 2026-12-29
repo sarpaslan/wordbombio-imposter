@@ -1,9 +1,9 @@
 import { drawBar, hurry, updateBar } from "./bar.js";
 import { carded, drawCard, overCard, tapCard, updateCard } from "./card.js";
 import { cloth } from "./cloth.js";
-import { rect, teeth } from "./draw.js";
+import { fringe, rect, teeth } from "./draw.js";
 import { drawFx } from "./fx.js";
-import { dockLayout, gameLayout } from "./layout.js";
+import { besideLayout, besideScale, dockLayout, gameLayout } from "./layout.js";
 import { C } from "./palette.js";
 import { drawPrompt, focusInput, nope, onVoteNumber, overPrompt, tapPrompt, updatePrompt } from "./prompt.js";
 import { readOptions, readState, readView, screenPhase } from "./read.js";
@@ -39,8 +39,12 @@ function scene() {
 function arrange(sc) {
   const playing = !!sc.s && !screenPhase(sc.s);
   const n = sc.s?.seats.length ?? 0;
-  resize((w, h) => (playing ? !!gameLayout(w, h, n) : screenFits(sc, w, h)));
-  L = playing ? gameLayout(view.w, view.h, n, true) : null;
+  resize(
+    (w, h) => (playing ? !!gameLayout(w, h, n) : screenFits(sc, w, h)),
+    (dw, dh, least, most) => (playing ? besideScale(dw, dh, n, least, most) : null),
+  );
+  if (!playing) L = null;
+  else L = view.beside ? besideLayout(view.w, view.h, n, view.beside) : gameLayout(view.w, view.h, n, true);
 }
 
 function update() {
@@ -55,6 +59,16 @@ function update() {
   prev = sc;
 }
 
+function dockFloor(width, height) {
+  if (L.dockW) {
+    rect(g, 0, 23, L.dockW - 2, height - 23, C.night);
+    fringe(g, L.dockW - 2, 24, height - 24, C.night);
+    return;
+  }
+  teeth(g, 0, L.dockY, width, C.night, true);
+  rect(g, 0, L.dockY + 2, width, height - L.dockY - 2, C.night);
+}
+
 function draw(now) {
   const { width, height } = g.canvas;
   g.drawImage(cloth(width, height), 0, 0);
@@ -62,10 +76,12 @@ function draw(now) {
     const D = dockLayout(L, carded());
     drawSeats(g, L, now);
     drawBar(g, L, now);
-    teeth(g, 0, L.dockY, width, C.night, true);
-    rect(g, 0, L.dockY + 2, width, height - L.dockY - 2, C.night);
+    dockFloor(width, height);
+    g.save();
+    g.scale(L.zoom, L.zoom);
     drawCard(g, D, now);
-    drawPrompt(g, D, now);
+    drawPrompt(g, D, L.zoom, now);
+    g.restore();
   }
   drawScreen(g, view.w, view.h, now);
   drawFx(g, now);
@@ -78,6 +94,8 @@ function frame(now) {
   drawn = now;
   draw(now);
 }
+
+const onDock = (p) => ({ x: Math.floor(p.x / L.zoom), y: Math.floor(p.y / L.zoom) });
 
 function schedule() {
   queued = true;
@@ -105,7 +123,8 @@ onPointer(
     if (covered()) tapScreen(p);
     else if (L) {
       const D = dockLayout(L, carded());
-      if (!tapCard(p, D) && !tapPrompt(p, D)) tapSeat(p);
+      const q = onDock(p);
+      if (!tapCard(q, D) && !tapPrompt(q, D)) tapSeat(p);
     }
     focusInput();
   },
@@ -114,7 +133,8 @@ onPointer(
     if (covered()) return hoverScreen(p);
     if (!L || !p) return false;
     const D = dockLayout(L, carded());
-    return hoverSeat(p) || overCard(p, D) || overPrompt(p, D);
+    const q = onDock(p);
+    return hoverSeat(p) || overCard(q, D) || overPrompt(q, D);
   },
 );
 window.addEventListener("resize", schedule);

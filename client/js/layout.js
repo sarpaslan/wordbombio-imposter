@@ -12,6 +12,11 @@ const HEADROOM = 7;
 const DOCK_MOST = 440;
 const ENTRY_H = 17;
 const ENTRY_MOST = 240;
+const CARD_W = 100;
+const CARD_H = 58;
+const BESIDE_W = 220;
+const BESIDE_MOST = 300;
+const BESIDE_H = CARD_H + 8;
 
 function grid(n, area, forced) {
   for (const key of ["l", "m", "s"]) {
@@ -32,7 +37,29 @@ export function gameLayout(W, H, n, forced = false) {
   const table = { x: 0, y: BAR, w: W, h: H - BAR - deep };
   const seats = grid(n, table, forced);
   if (!seats) return null;
-  return { W, narrow, dockY: H - deep, seats };
+  return { W, narrow, zoom: 1, dockY: H - deep, seats };
+}
+
+export function besideLayout(W, H, n, zoom) {
+  const table = { x: BESIDE_W * zoom, y: BAR, w: W - BESIDE_W * zoom, h: H - BAR };
+  if (table.h < BESIDE_H * zoom) return null;
+  const seats = grid(n, table);
+  if (!seats) return null;
+  const { size, cols } = seats;
+  const dockW = Math.min(BESIDE_MOST * zoom, W - EDGE * 2 - cols * (size.w + size.gap) + size.gap);
+  table.x = dockW;
+  table.w = W - dockW;
+  return { W, H, zoom, dockW, seats };
+}
+
+export function besideScale(dw, dh, n, least, most) {
+  const fits = (k, zoom) => !!besideLayout(Math.floor(dw / k), Math.floor(dh / k), n, zoom);
+  let k = Math.min(most, Math.floor(dh / (BAR + BESIDE_H)));
+  while (k > least && !fits(k, 1)) k--;
+  if (k < least) return null;
+  let zoom = Math.floor(most / k);
+  while (zoom > 1 && !fits(k, zoom)) zoom--;
+  return k > least || zoom > 1 ? { k, zoom } : null;
 }
 
 export function seatRect(seats, i) {
@@ -48,12 +75,24 @@ export function seatRect(seats, i) {
   };
 }
 
+function besideDock(L, carded) {
+  const right = Math.floor(L.dockW / L.zoom) - 5;
+  const top = Math.ceil((BAR + (L.H - BAR - CARD_H * L.zoom) / 2) / L.zoom);
+  const from = carded ? CARD_W + 12 : 5;
+  return {
+    card: { x: 5, y: top, w: CARD_W, h: CARD_H },
+    entry: { x: from, y: top + CARD_H - ENTRY_H, w: right - from, h: ENTRY_H },
+    say: { x: from, y: top, w: right - from, h: CARD_H - ENTRY_H - 4 },
+  };
+}
+
 export function dockLayout(L, carded) {
+  if (L.dockW) return besideDock(L, carded);
   const wide = Math.min(L.W, DOCK_MOST);
   const left = Math.floor((L.W - wide) / 2) + 5;
   const right = left + wide - 10;
   const top = L.dockY + 8;
-  const size = L.narrow ? { w: 84, h: 54 } : { w: 100, h: 58 };
+  const size = L.narrow ? { w: 84, h: 54 } : { w: CARD_W, h: CARD_H };
   const card = { x: left, y: top, w: size.w, h: size.h };
   const from = carded ? card.x + card.w + 7 : left;
   if (L.narrow) {

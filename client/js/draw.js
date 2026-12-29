@@ -61,6 +61,14 @@ export function teeth(g, x, y, w, color, up) {
   }
 }
 
+export function fringe(g, x, y, h, color) {
+  g.fillStyle = color;
+  for (let ty = y - (y % 4); ty < y + h; ty += 4) {
+    g.fillRect(x, ty, 1, 3);
+    g.fillRect(x + 1, ty + 1, 1, 1);
+  }
+}
+
 export function corners(g, x, y, w, h, color, arm = 4) {
   g.fillStyle = color;
   for (const [cx, sx] of [[x, 1], [x + w - 1, -1]]) {
