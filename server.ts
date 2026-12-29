@@ -13,5 +13,6 @@ bot.mode({ client: new URL("./client", import.meta.url), watch: process.argv.inc
 });
 
 bot.on("error", (e) => console.error("[imposter]", e));
+bot.stopWith();
 bot.boards.set(boards).catch((e) => console.error("[imposter] could not set up the leaderboard:", e));
 console.log(`[imposter] ${bot.me.name} is hosting Imposter`);
