@@ -16,7 +16,6 @@ export const MS = {
   ALL_IN: 1200,
   HURRY: 10000,
   RETRY: 2000,
-  END_RETRY: 3000,
   TYPING: 1000,
   TYPING_SHOW: 1700,
   NOPE: 400,

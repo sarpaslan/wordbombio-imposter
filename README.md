@@ -47,7 +47,7 @@ npm test
 npm run typecheck
 ```
 
-`test/imposter.test.ts` plays whole matches with `@wordbombio/sdk/testing`: a clock the test moves by hand, test players, and `createTestWords` standing in for the Words API, so nothing connects to Word Bomb. Dealing waits on the Words API, so the tests `await t.settle()` between clock steps to let each deal land. It covers a full match down to the results, the imposter's card having no word, the options, the clue rules, a match too small to play, a Words API with no words, players leaving, and ending the match again after a `TIMEOUT` but not after `INVALID`.
+`test/imposter.test.ts` plays whole matches with `@wordbombio/sdk/testing`: a clock the test moves by hand, test players, and `createTestWords` standing in for the Words API, so nothing connects to Word Bomb. Dealing waits on the Words API, so the tests `await t.settle()` between clock steps to let each deal land. It covers a full match down to the results, the imposter's card having no word, the options, the clue rules, a match too small to play, a Words API with no words, players leaving, and the points saved once the match has ended.
 
 ## Live reload
 
@@ -104,7 +104,7 @@ A few things worth knowing:
 - Deadlines are on the shared clock: the state carries `ends` from `game.now()`, and the client counts down to it with `wb.now()`, so nothing streams per second. When everyone has clued or voted, the deadline drops to about a second.
 - Typing bubbles ride in the state as a time on the shared clock, at most one update per player a second, so a big room doesn't flood the event budget.
 - Phase timers run on `game.after`, so they stop on their own when the match ends.
-- The match ends with `game.end({ ranking, scores })`, or `game.abort()` when there's nobody to rank or no round was played. If that fails for a moment (`GAME_SERVER_DOWN`, `RATE_LIMITED` or `TIMEOUT`), it tries again a few seconds later.
+- The match ends with `game.end({ ranking, scores })`, or `game.abort()` when there's nobody to rank or no round was played. The package tries again by itself while the game server is down, busy or slow to answer, and the points are saved once the match has ended, even when that answer got lost.
 - The leaderboard is defined with `bot.boards.set` on every start, and each player's points are saved once per match, after `game.end` went through. Matches that were stopped or cut short add nothing, and neither do matches that never had 3 different players with 2 of them signed in. Guests and players who left before the end get no points on it. `counts` in the state remembers that a match had enough players, so it holds when players leave and when the process restarts.
 - Revealed clues go in `game.used`, which the SDK empties when a match starts, so a clue can't come back in a later round.
 - In the lobby and on the final scores, click a player to open their Word Bomb profile (`wb.profile`). During a round a click on a player is only ever a vote.

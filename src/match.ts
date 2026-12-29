@@ -1,4 +1,4 @@
-import { WordBombError, type HostedGame, type HostedInput, type HostedPlayer, type HostedSubmit } from "@wordbombio/sdk";
+import type { HostedGame, HostedInput, HostedPlayer, HostedSubmit } from "@wordbombio/sdk";
 import type { SecretDeck } from "./deck.js";
 import type { options } from "./options.js";
 import { accusedBy, award, clueProblem, foldLatin, ranking, type Seat } from "./rules.js";
@@ -19,10 +19,6 @@ const seatOf = (player: HostedPlayer, score = 0): Seat => ({ sid: player.sid, na
 
 const failed = (e: unknown) => console.error("[imposter]", e);
 
-const PASSING: ReadonlySet<string> = new Set(["GAME_SERVER_DOWN", "RATE_LIMITED", "TIMEOUT"]);
-
-const transient = (e: unknown) => e instanceof WordBombError && PASSING.has(e.code);
-
 export class Match {
   private t = emptyTable();
   private secrets: string[] = [];
@@ -35,7 +31,7 @@ export class Match {
   private readonly guests = new Map<string, boolean>();
   private saved: Table | null;
   private readonly next: Partial<Record<Phase, () => void>> = {
-    short: () => this.end(() => this.game.abort()),
+    short: () => this.game.abort().catch(failed),
     deal: () => this.enter("clue", this.game.options.clue * 1000),
     clue: () => this.reveal(),
     reveal: () => this.enter("vote", this.game.options.vote * 1000),
@@ -43,7 +39,7 @@ export class Match {
     verdict: () => (this.t.accused === this.t.imposter ? this.enter("guess", MS.GUESS) : this.settle("escaped")),
     guess: () => this.settle("busted"),
     result: () => this.nextRound(),
-    final: () => this.end(() => this.result()),
+    final: () => this.result().catch(failed),
   };
 
   constructor(
@@ -182,7 +178,7 @@ export class Match {
     if (signal.aborted || this.t.phase !== "shuffle") return;
     const imposter = secret ? this.nextImposter() : null;
     if (!secret || !imposter) {
-      if (tries + 1 >= DEAL_TRIES) return this.t.round > 1 ? this.finish() : this.end(() => this.game.abort());
+      if (tries + 1 >= DEAL_TRIES) return this.t.round > 1 ? this.finish() : this.game.abort().catch(failed);
       return this.after(MS.RETRY, () => this.deal(tries + 1));
     }
     this.secrets.push(secret.word);
@@ -240,14 +236,6 @@ export class Match {
     return ranked.flatMap((seat) => {
       const player = this.game.players.get(seat.sid);
       return player && seat.score > 0 ? [{ player, points: seat.score }] : [];
-    });
-  }
-
-  private end(ending: () => Promise<void>): void {
-    const signal = this.game.signal;
-    ending().catch((e: unknown) => {
-      failed(e);
-      if (!signal.aborted && transient(e)) this.after(MS.END_RETRY, () => this.end(ending));
     });
   }
 

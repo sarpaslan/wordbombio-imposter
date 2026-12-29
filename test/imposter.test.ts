@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WordBombError, type OptionValues } from "@wordbombio/sdk";
+import type { OptionValues } from "@wordbombio/sdk";
 import { createTestGame, createTestWords, type TestGame, type TestPlayer, type TestWords } from "@wordbombio/sdk/testing";
 import { SecretDeck } from "../src/deck.js";
 import { Match, type Game } from "../src/match.js";
@@ -283,28 +283,13 @@ test("spectators can take a seat until the last round starts, and again once the
   assert.deepEqual(t.errors, []);
 });
 
-test("ending the match is tried again after a TIMEOUT", async (ctx) => {
-  ctx.mock.method(console, "error", () => {});
-  const t = table([{ name: "Ann" }, { name: "Bob" }]);
-  const end = t.game.end.bind(t.game);
-  let calls = 0;
-  t.game.end = (result) => (++calls === 1 ? Promise.reject(new WordBombError("TIMEOUT", "no answer")) : end(result));
-  t.start();
-  await reach(t, "clue");
-  t.leave("s1");
-
-  await reach(t, "lobby");
-  assert.equal(calls, 2);
-  assert.deepEqual(t.result, { ranking: ["s2"], scores: { s2: 0 } });
-});
-
-test("a match played to the end adds each player's points to the leaderboard once, after the results are in", async (ctx) => {
-  ctx.mock.method(console, "error", () => {});
+test("a match played to the end adds each player's points to the leaderboard once `end` answers, even when the match has stopped by then", async () => {
   const { saved, scores } = standings();
   const t = table(three, {}, fruits(), scores);
   const end = t.game.end.bind(t.game);
-  let calls = 0;
-  t.game.end = (result) => (++calls === 1 ? Promise.reject(new WordBombError("TIMEOUT", "no answer")) : end(result));
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => { answer = resolve; });
+  t.game.end = (result) => end(result).then(() => answered);
   t.start();
   await reach(t, "clue");
   const { liar, crew } = roles(t);
@@ -312,13 +297,12 @@ test("a match played to the end adds each player's points to the leaderboard onc
   for (const sid of crew) t.input(sid, "vote", { sid: liar });
   await reach(t, "final");
   const points = new Map(t.game.state.seats.map((seat) => [t.game.players.get(seat.sid)?.userId, seat.score]));
-  await wait(t, 9_000);
-  assert.equal(calls, 1);
+  await reach(t, "lobby");
+  await wait(t, 3_000);
   assert.deepEqual(saved, []);
 
-  await reach(t, "lobby");
+  answer();
   await wait(t, 10_000);
-  assert.equal(calls, 2);
   assert.ok(saved.length > 0);
   assert.ok(saved.every(({ board }) => board === "points"));
   assert.deepEqual(new Map(saved.map(({ user, points }) => [user, points])), new Map([...points].filter(([, score]) => score > 0)));
@@ -473,22 +457,4 @@ test("a restart on the final scores still adds the match to the leaderboard", as
   const earned = state.seats.filter((seat) => seat.score > 0).map((seat) => seat.score);
   assert.deepEqual(saved.map(({ points }) => points).sort(), earned.sort());
   assert.deepEqual(after.errors, []);
-});
-
-test("ending the match isn't tried again after INVALID", async (ctx) => {
-  ctx.mock.method(console, "error", () => {});
-  const t = table([{ name: "Ann" }, { name: "Bob" }]);
-  let calls = 0;
-  t.game.end = () => {
-    calls++;
-    return Promise.reject(new WordBombError("INVALID", "refused"));
-  };
-  t.start();
-  await reach(t, "clue");
-  t.leave("s1");
-
-  await reach(t, "final");
-  await wait(t, 60_000);
-  assert.equal(calls, 1);
-  assert.equal(t.result, null);
 });
