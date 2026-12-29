@@ -117,11 +117,11 @@ export function tapPrompt(p, D) {
 }
 
 function place(e) {
-  const next = `${e.x},${e.y},${e.w},${e.h},${view.css}`;
+  const next = `${e.x},${e.y},${e.w},${e.h},${view.css},${view.top}`;
   if (next === placed) return;
   placed = next;
   input.style.left = `${e.x * view.css}px`;
-  input.style.top = `${e.y * view.css}px`;
+  input.style.top = `${view.top + e.y * view.css}px`;
   input.style.width = `${(e.w - KEY_W - 3) * view.css}px`;
   input.style.height = `${e.h * view.css}px`;
 }

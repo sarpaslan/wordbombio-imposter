@@ -96,6 +96,7 @@ wb.on("view", schedule);
 wb.on("players", schedule);
 wb.on("host", schedule);
 wb.on("options", schedule);
+wb.on("insets", schedule);
 wb.event("nope", (d) => nope(d?.why));
 wb.event("hurry", hurry);
 

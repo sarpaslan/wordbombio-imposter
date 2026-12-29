@@ -115,7 +115,7 @@ A few things worth knowing:
 
 ### The look
 
-Everything is pixel art drawn in code, with no image, font or sound files. The table is laid out a few hundred pixels wide and scaled up by a whole number so every pixel stays square, from a phone in portrait to a wide monitor. Shading is dithered from one 15-color palette, the fonts and sprites are rows of characters you can read in the source, and avatars are shrunk and repainted in the palette. The typing bar is a real `<input>` kept invisible over its drawing, so phone keyboards work. Sound follows Word Bomb's volume setting.
+Everything is pixel art drawn in code, with no image, font or sound files. The table is laid out a few hundred pixels wide and scaled up by a whole number so every pixel stays square, from a phone in portrait to a wide monitor. Shading is dithered from one 15-color palette, the fonts and sprites are rows of characters you can read in the source, and avatars are shrunk and repainted in the palette. The typing bar is a real `<input>` kept invisible over its drawing, so phone keyboards work, and while one covers part of the page (`wb.insets`), the table is drawn in the part that's left. Sound follows Word Bomb's volume setting.
 
 ### What goes over the wire
 

@@ -5,7 +5,7 @@ const FINE = 2;
 
 const canvas = document.getElementById("stage");
 export const g = canvas.getContext("2d", { alpha: false });
-export const view = { w: 0, h: 0, css: 1 };
+export const view = { w: 0, h: 0, css: 1, top: 0 };
 canvas.addEventListener("contextrestored", () => { g.imageSmoothingEnabled = false; });
 
 let wide = 0;
@@ -13,8 +13,9 @@ let high = 0;
 
 export function resize(fits) {
   const ratio = window.devicePixelRatio || 1;
+  const { top, bottom } = wb.insets;
   const dw = Math.round(window.innerWidth * ratio);
-  const dh = Math.round(window.innerHeight * ratio);
+  const dh = Math.round((window.innerHeight - top - bottom) * ratio);
   if (dw < 1 || dh < 1) return;
   const roomy = Math.max(Math.round(FINE * ratio), Math.floor(dh / ROOMY_H));
   let k = Math.max(1, Math.min(roomy, Math.floor(Math.min(dw / MIN_W, dh / MIN_H))));
@@ -29,6 +30,8 @@ export function resize(fits) {
   view.w = Math.floor(dw / k);
   view.h = Math.floor(dh / k);
   view.css = k / ratio;
+  view.top = top;
+  canvas.style.top = `${top}px`;
   canvas.style.width = `${w * view.css}px`;
   canvas.style.height = `${h * view.css}px`;
 }
