@@ -385,19 +385,12 @@ test("players from the last match don't help the next one in the room count", as
 
 test("the same account coming back in a new seat doesn't count as another player", async () => {
   const { saved, scores } = standings();
-  const deck = new SecretDeck(fruits());
-  const t = createTestGame(
-    (game: Game) => {
-      const players = game.players;
-      Object.defineProperty(game, "players", { get: () => new Map([...players].map(([sid, player]) => [sid, { ...player, userId: player.name }])) });
-      return new Match(game, deck, scores);
-    },
-    { players: [{ name: "Ann" }, { name: "Bob", guest: true }, { name: "Cy", guest: true }], options: { defs: options } },
-  );
+  const ann = { name: "Ann", userId: "ann" };
+  const t = table([ann, { name: "Bob", guest: true }, { name: "Cy", guest: true }], {}, fruits(), scores);
   t.start();
   await reach(t, "clue");
   t.leave("s1");
-  t.join({ name: "Ann" });
+  t.join(ann);
   await reach(t, "result");
   await reach(t, "deal");
   assert.equal(t.game.state.seats.length, 4);

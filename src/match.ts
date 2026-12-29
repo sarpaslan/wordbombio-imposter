@@ -58,10 +58,6 @@ export class Match {
     game.on("input", (input) => this.input(input));
   }
 
-  private playing(): HostedPlayer[] {
-    return [...this.game.players.values()].filter((p) => !p.spectating);
-  }
-
   private present(): Seat[] {
     return this.t.seats.filter((seat) => !seat.gone);
   }
@@ -96,7 +92,7 @@ export class Match {
     this.saved = null;
     if (saved && !OUT_OF_GAME.has(saved.phase)) return this.resume(saved);
     this.reset();
-    const players = this.playing();
+    const players = this.game.seated;
     if (players.length < PLAYERS_MIN) return this.enter("short", MS.SHORT);
     this.t.seats = players.map((p) => this.seat(p));
     const rounds = this.game.options.rounds;
@@ -108,7 +104,7 @@ export class Match {
     this.reset();
     this.t = saved;
     const { phase, secret, imposter } = saved;
-    const playing = this.playing();
+    const playing = this.game.seated;
     if (phase !== "final" && (!secret || !imposter)) {
       this.t.seats = playing.map((p) => this.seat(p, saved.seats.find((seat) => seat.sid === p.sid)?.score));
       this.t.round = Math.max(0, saved.round - 1);
@@ -152,7 +148,7 @@ export class Match {
   }
 
   private seatLateJoiners(): void {
-    for (const player of this.playing()) {
+    for (const player of this.game.seated) {
       const seat = this.t.seats.find((s) => s.sid === player.sid);
       if (seat && !seat.gone) continue;
       if (seat) seat.gone = false;
@@ -318,7 +314,7 @@ export class Match {
   }
 
   private publish(): void {
-    if (this.t.phase === "lobby") this.t.seats = this.playing().map((p) => seatOf(p));
+    if (this.t.phase === "lobby") this.t.seats = this.game.seated.map((p) => seatOf(p));
     this.game.state = publicState(this.t, PLAYERS_MIN);
     for (const sid of this.game.players.keys()) this.game.view(sid, knowledgeOf(this.t, sid));
   }
